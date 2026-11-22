@@ -93,6 +93,9 @@ class Controller:
                 "brightness": max(0, min(255, brightness)),
             }
 
+        if device.kind == "switch":
+            return {"available": available, "state": "on" if current == "on" else "off"}
+
         if device.kind == "cover":
             moving = {"opening": "open", "closing": "close"}.get(current or "")
             position = _num(attrs.get("current_position"))
@@ -149,6 +152,10 @@ class Controller:
                 if pct != int(pct) or not 1 <= pct <= 100:
                     raise ActionError(400, "waarde")
                 return "light", "turn_on", {"brightness_pct": int(pct)}
+        elif device.kind == "switch":
+            if action in _LIGHT_SERVICES:
+                _no_value(value)
+                return device.domain, _LIGHT_SERVICES[action], {}
         elif device.kind == "cover":
             if action in _COVER_SERVICES:
                 _no_value(value)

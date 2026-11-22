@@ -401,7 +401,7 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   <p class="label">Bedden en linnen</p>
   <h2>Opgemaakt<br>bij aankomst.</h2>
   <p>De bedden zijn opgemaakt bij aankomst en de handdoeken liggen klaar. Er is geen extra beddengoed, en ook geen wasmachine of droogkast.</p>
-  <p>De kleine slaapkamer heeft geen raam, maar wel mechanische ventilatie die de lucht ververst. Die werkt automatisch op basis van een luchtkwaliteitsmeter.</p>
+  <p>De kleine slaapkamer heeft geen raam, maar wel mechanische ventilatie die de lucht ververst. Die werkt automatisch op basis van een luchtkwaliteitsmeter. Slaapt er niemand in die kamer? Zet dan in de bediening bij Slaapkamer 2 <b>Kamer in gebruik</b> uit: de ventilatie blijft dan stil. Slaapt er toch iemand, zet het dan zeker weer aan.</p>
 </section>
 
 <section class="s" id="slim">
@@ -527,7 +527,9 @@ const DEMO_CONFIG = (() => {
         covers: [P("keuken", "rolluik", "Rolluik keuken")], climate: null },
       { key: "slaapkamer", name: "Slaapkamer", note: "De ventilator en het licht aan het plafond bedien je met de witte afstandsbediening.", lights: [L("slaapkamer", "led_bed", "Led bed", true), L("slaapkamer", "led_muur", "Nachtkastje muurkant", true), L("slaapkamer", "led_raam", "Nachtkastje raamkant", true), L("slaapkamer", "lamp_raam", "Licht gangtje", true)],
         covers: [], climate: P("slaapkamer", "warmte", "Warmte slaapkamer") },
-      { key: "slaapkamer2", name: "Slaapkamer 2", lights: [L("slaapkamer2", "licht", "Licht", true)], covers: [P("slaapkamer2", "rolluik", "Rolluik")], climate: null },
+      { key: "slaapkamer2", name: "Slaapkamer 2", lights: [L("slaapkamer2", "licht", "Licht", true)],
+        switches: [{ ...P("slaapkamer2", "in_gebruik", "Kamer in gebruik"), hint: "Slaapt hier niemand? Zet uit, dan blijft de ventilatie stil. Bij een nieuwe boeking staat dit weer aan." }],
+        covers: [P("slaapkamer2", "rolluik", "Rolluik")], climate: null },
       { key: "badkamer", name: "Badkamer", lights: [L("badkamer", "plafond", "Plafond"), L("badkamer", "spiegel", "Spiegel")], covers: [], climate: P("badkamer", "warmte", "Warmte badkamer") },
       { key: "gang", name: "Gang", lights: [L("gang", "licht", "Licht", true)], covers: [], climate: null },
       { key: "wc", name: "Wc", lights: [L("wc", "licht", "Licht")], covers: [], climate: null }
@@ -674,6 +676,7 @@ function makeDemo(config) {
   const subs = []; let status = "loading"; let failNext = false; const S = {};
   const rooms = config.rooms;
   rooms.flatMap(r => r.lights).forEach((l, i) => S[l.id] = { available: true, state: i % 3 === 0 ? "on" : "off", brightness: l.dimmable ? 180 : 255 });
+  rooms.flatMap(r => r.switches || []).forEach(w => S[w.id] = { available: true, state: "on" });
   rooms.flatMap(r => r.covers).forEach((c, i) => S[c.id] = { available: true, position: i === 1 ? 50 : 100, moving: null, state: "open" });
   rooms.map(r => r.climate).filter(Boolean).forEach((c, i) => S[c.id] = { available: true, state: "heat", current: [19.5, 18, 21][i] ?? 19, target: [20, 18.5, 21][i] ?? 20, action: "idle" });
   if (config.radio) S[config.radio.id] = { available: true, state: "idle", volume: 0.25, station: null };
@@ -718,7 +721,7 @@ function makeDemo(config) {
         const sc = config.scenes[action], previous = {};
         Object.entries(S).forEach(([id, e]) => {
           if (!e.available) return;
-          const kind = e.brightness !== undefined ? "light" : e.position !== undefined ? "cover" : e.target !== undefined ? "climate" : "radio";
+          const kind = e.brightness !== undefined ? "light" : e.position !== undefined ? "cover" : e.target !== undefined ? "climate" : e.volume !== undefined ? "radio" : "switch";
           if (kind === "light" && sc.lights_off && e.state === "on") { previous[id] = { ...e }; e.state = "off"; }
           if (kind === "cover" && sc.covers_close && e.state !== "closed") { previous[id] = { ...e }; e.moving = "close"; e.state = "moving"; }
           if (kind === "climate" && sc.climate_night != null && e.state !== "off") { previous[id] = { ...e }; e.target = sc.climate_night; }
@@ -765,6 +768,7 @@ const ha = DEMO ? makeDemo(DEMO_CONFIG) : makeGastApi();
     moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5Z"/>',
     power: '<path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>',
+    fan: '<path d="M12 12c-2.5-4.5-1-8 1.5-8s3 3.5-1.5 8ZM12 12c4.5-2.5 8-1 8 1.5s-3.5 3-8-1.5ZM12 12c2.5 4.5 1 8-1.5 8s-3-3.5 1.5-8ZM12 12c-4.5 2.5-8 1-8-1.5s3.5-3 8 1.5Z"/>',
     remote: '<rect x="8" y="2" width="8" height="20" rx="3"/><path d="M12 6.5h.01M10.5 11h3M10.5 14h3M10.5 17h3"/>'
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -858,6 +862,10 @@ const ha = DEMO ? makeDemo(DEMO_CONFIG) : makeGastApi();
         h += `<div class="tile light" data-e="${esc(l.id)}"><button type="button" class="ctl-btn main" data-light="${esc(l.id)}" aria-pressed="false"><span class="dot"></span>${svg(IC.bulb)}<span><span class="lbl">${esc(l.label)}</span><br><span class="st">Uit</span></span></button>`
           + (l.dimmable ? `<div class="dimrow"><input type="range" min="10" max="100" step="5" data-dim="${esc(l.id)}" aria-label="Helderheid ${esc(r.name)} ${esc(l.label)}"><output></output></div>` : "") + `</div>`;
       });
+      (r.switches || []).forEach(w => {
+        h += `<div class="tile light sw" data-e="${esc(w.id)}"><button type="button" class="ctl-btn main" data-sw="${esc(w.id)}" aria-pressed="false"><span class="dot"></span>${svg(IC.fan)}<span><span class="lbl">${esc(w.label)}</span><br><span class="st">Uit</span></span></button>`
+          + (w.hint ? `<p class="room-note" style="margin:8px 0 0">${esc(w.hint)}</p>` : "") + `</div>`;
+      });
       r.covers.forEach(c => {
         h += `<div class="tile cover" data-e="${esc(c.id)}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="lbl">${esc(c.label)}</span>${svg(IC.blind)}</div><span class="st"></span><div class="bar"><i></i></div>
           <div class="seg" role="group" aria-label="Rolluik ${esc(r.name)} ${esc(c.label)}"><button type="button" class="ctl-btn" data-cover="open" data-id="${esc(c.id)}">Open</button><button type="button" class="ctl-btn" data-cover="stop" data-id="${esc(c.id)}">Stop</button><button type="button" class="ctl-btn" data-cover="close" data-id="${esc(c.id)}">Dicht</button></div></div>`;
@@ -915,7 +923,11 @@ const ha = DEMO ? makeDemo(DEMO_CONFIG) : makeGastApi();
       const id = t.dataset.e, e = S[id]; if (!e) return;
       const na = !e.available; t.classList.toggle("na", na);
       t.querySelectorAll("button,input").forEach(b => b.disabled = na);
-      if (t.classList.contains("light")) {
+      if (t.classList.contains("sw")) {
+        const on = e.state === "on"; t.classList.toggle("is-on", on && !na);
+        t.querySelector(".main").setAttribute("aria-pressed", on);
+        t.querySelector(".st").textContent = na ? "Even niet bereikbaar" : on ? "Aan" : "Uit";
+      } else if (t.classList.contains("light")) {
         const on = e.state === "on"; t.classList.toggle("is-on", on && !na);
         t.querySelector(".main").setAttribute("aria-pressed", on);
         const pct = Math.round(e.brightness / 2.55);
@@ -963,6 +975,7 @@ const ha = DEMO ? makeDemo(DEMO_CONFIG) : makeGastApi();
     if (status !== "connected") return;
     if (b.dataset.scene) return runScene(b.dataset.scene);
     if (b.dataset.roomoff) return roomOff(rooms()[+b.dataset.roomoff]);
+    if (b.dataset.sw) { const id = b.dataset.sw, on = S[id].state === "on"; return act(id, on ? "off" : "on", undefined, e => { e.state = on ? "off" : "on"; }); }
     if (b.dataset.light) { const id = b.dataset.light, on = S[id].state === "on"; return act(id, on ? "off" : "on", undefined, e => { e.state = on ? "off" : "on"; if (!on && !e.brightness) e.brightness = 255; }); }
     if (b.dataset.cover) { const a = b.dataset.cover; return act(b.dataset.id, a, undefined, e => { e.moving = a === "stop" ? null : a; if (a !== "stop") e.state = "moving"; }); }
     if (b.dataset.clim) { const L = cfg.climate_limits, id = b.dataset.id, e = S[id]; const t = Math.min(L.max, Math.max(L.min, e.target + (b.dataset.clim === "+" ? L.step : -L.step))); return act(id, "target", t, x => x.target = t); }

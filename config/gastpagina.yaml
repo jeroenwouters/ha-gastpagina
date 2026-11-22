@@ -34,6 +34,8 @@ rooms:
     name: Slaapkamer 2
     lights:
       - { key: licht, label: Licht, entity: light.slaapkamer2_licht, dimmable: true }
+    switches:
+      - { key: in_gebruik, label: Kamer in gebruik, entity: input_boolean.kinderkamer_in_gebruik, hint: "Slaapt hier niemand? Zet uit, dan blijft de ventilatie stil. Bij een nieuwe boeking staat dit weer aan." }
     covers:
       - { key: rolluik, label: Rolluik, entity: cover.kinderkamer_rolluik }
   - key: badkamer

@@ -50,6 +50,11 @@ rooms:
     lights:
       - {{ key: plafond, label: Plafond, entity: light.living_plafond, dimmable: true }}
       - {{ key: bollen, label: Bollen, entity: switch.living_bollen }}
+    switches:
+      - key: in_gebruik
+        label: Kamer in gebruik
+        entity: input_boolean.living_in_gebruik
+        hint: Zet uit als niemand hier slaapt.
     covers:
       - {{ key: zeekant, label: Zeekant, entity: cover.living_zeekant }}
     climate: {{ key: warmte, label: Warmte living, entity: climate.living }}
@@ -70,6 +75,7 @@ scenes:
 ENTITY_IDS = (
     "light.living_plafond",
     "switch.living_bollen",
+    "input_boolean.living_in_gebruik",
     "cover.living_zeekant",
     "climate.living",
     "media_player.radio",
@@ -78,6 +84,7 @@ ENTITY_IDS = (
 SERVICES = {
     "light": ("turn_on", "turn_off", "toggle"),
     "switch": ("turn_on", "turn_off", "toggle"),
+    "input_boolean": ("turn_on", "turn_off", "toggle"),
     "cover": ("open_cover", "close_cover", "stop_cover"),
     "climate": ("set_temperature", "set_hvac_mode"),
     "media_player": ("play_media", "media_stop", "volume_set"),
@@ -198,6 +205,7 @@ def set_device_states(hass: HomeAssistant) -> None:
     """Give every configured device a plausible state."""
     hass.states.async_set("light.living_plafond", "on", {"brightness": 128})
     hass.states.async_set("switch.living_bollen", "off")
+    hass.states.async_set("input_boolean.living_in_gebruik", "on")
     hass.states.async_set("cover.living_zeekant", "open", {"current_position": 100})
     hass.states.async_set(
         "climate.living",

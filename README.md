@@ -94,6 +94,9 @@ lichten), rolluiken (`cover.*`), één thermostaat per ruimte (`climate.*`), é�
 radio (`media_player.*`) met zenders, temperatuurgrenzen en scènes. Zie
 `config/gastpagina.yaml` voor ’t Zeemonster.
 
+- Per ruimte kunnen schakelaars (`switches`: `input_boolean.*` of `switch.*`,
+  met optioneel een `hint` van max. 160 tekens) voor een instelling zoals
+  "kamer in gebruik". Een scène of "Alles uit hier" raakt ze nooit aan.
 - Per ruimte kan een korte uitleg (`note`, max. 200 tekens), bv. voor iets dat
   niet via de pagina gaat; die staat als kadertje boven de toestellen.
 - Na een wijziging: service `gastpagina.reload` (geen herstart nodig).

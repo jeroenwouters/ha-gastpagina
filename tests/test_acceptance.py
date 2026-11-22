@@ -302,6 +302,7 @@ async def test_state_model(harness: Harness) -> None:
     assert state == {
         "living.plafond": {"available": True, "state": "on", "brightness": 128},
         "living.bollen": {"available": True, "state": "off", "brightness": 255},
+        "living.in_gebruik": {"available": True, "state": "on"},
         "living.zeekant": {"available": True, "position": 100, "moving": None, "state": "open"},
         "living.warmte": {
             "available": True,

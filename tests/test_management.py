@@ -109,6 +109,14 @@ async def test_public_config_shape(harness: Harness) -> None:
                     },
                     {"id": "living.bollen", "key": "bollen", "label": "Bollen", "dimmable": False},
                 ],
+                "switches": [
+                    {
+                        "id": "living.in_gebruik",
+                        "key": "in_gebruik",
+                        "label": "Kamer in gebruik",
+                        "hint": "Zet uit als niemand hier slaapt.",
+                    }
+                ],
                 "covers": [{"id": "living.zeekant", "key": "zeekant", "label": "Zeekant"}],
                 "climate": {"id": "living.warmte", "key": "warmte", "label": "Warmte living"},
             }
@@ -408,7 +416,8 @@ def test_oostende_file_parses_cleanly() -> None:
     config = parse_config(load_yaml(path))
     assert config.problems == []
     assert len(config.rooms) == 7
-    assert len(config.devices) == 22  # 14 lights, 4 covers, 3 thermostats, 1 radio
+    assert len(config.devices) == 23  # 14 lights, 1 switch, 4 covers, 3 thermostats, 1 radio
+    assert config.devices["slaapkamer2.in_gebruik"].kind == "switch"
     assert len(config.stations) == 6
     assert config.devices["badkamer.plafond"].domain == "switch"
     assert not config.devices["badkamer.plafond"].dimmable
@@ -443,3 +452,22 @@ async def test_room_note_too_long(harness: Harness) -> None:
     assert "room_invalid" in _issues(harness.hass) or any(
         i.translation_key == "room_invalid" for i in _issues(harness.hass).values()
     )
+
+
+async def test_switch_on_off_and_not_in_scenes(harness: Harness) -> None:
+    token = await harness.token()
+    state = await (await harness.get("state", token)).json()
+    assert state["living.in_gebruik"] == {"available": True, "state": "on"}
+
+    status, _ = await harness.act(token, "living.in_gebruik", "off")
+    assert status == 200
+    assert [(c.domain, c.service) for c in harness.calls] == [("input_boolean", "turn_off")]
+
+    status, _ = await harness.act(token, "living.in_gebruik", "brightness", value=50)
+    assert status == 400
+
+    harness.calls.clear()
+    status, body = await harness.act(token, "scene", "slaapwel")
+    assert status == 200
+    assert "living.in_gebruik" not in body["previous"]
+    assert not harness.calls_for("input_boolean", "turn_off")

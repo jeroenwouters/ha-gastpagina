@@ -14,10 +14,12 @@ import voluptuous as vol
 
 from .const import SCENE_DEVICE
 
-Kind = Literal["light", "cover", "climate", "radio"]
+Kind = Literal["light", "switch", "cover", "climate", "radio"]
 
 DOMAINS: dict[Kind, tuple[str, ...]] = {
     "light": ("light", "switch"),
+    # A plain on/off setting, never touched by a scene (e.g. "room in use").
+    "switch": ("input_boolean", "switch"),
     "cover": ("cover",),
     "climate": ("climate",),
     "radio": ("media_player",),
@@ -32,6 +34,14 @@ _LIGHT = vol.Schema(
         vol.Required("label"): _LABEL,
         vol.Required("entity"): cv.entity_id,
         vol.Optional("dimmable", default=False): cv.boolean,
+    }
+)
+_SWITCH = vol.Schema(
+    {
+        vol.Required("key"): _KEY,
+        vol.Required("label"): _LABEL,
+        vol.Required("entity"): cv.entity_id,
+        vol.Optional("hint"): vol.All(cv.string, vol.Length(min=1, max=160)),
     }
 )
 _ENTITY = vol.Schema(
@@ -72,6 +82,7 @@ _ROOM = vol.Schema(
         vol.Required("key"): _KEY,
         vol.Required("name"): _LABEL,
         vol.Optional("lights", default=list): [dict],
+        vol.Optional("switches", default=list): [dict],
         vol.Optional("covers", default=list): [dict],
         vol.Optional("climate"): dict,
         vol.Optional("note"): vol.All(cv.string, vol.Length(min=1, max=200)),
@@ -109,6 +120,7 @@ class Device:
     label: str
     entity_id: str
     dimmable: bool = False
+    hint: str | None = None
 
     @property
     def domain(self) -> str:
@@ -126,6 +138,7 @@ class Room:
     covers: tuple[str, ...]
     climate: str | None
     note: str | None = None
+    switches: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +202,9 @@ class DeviceConfig:
             d = self.devices[device_id]
             return {"id": d.id, "key": d.key, "label": d.label}
 
+        def switch(device_id: str) -> dict[str, Any]:
+            return {**plain(device_id), "hint": self.devices[device_id].hint}
+
         radio = None
         if self.radio is not None:
             radio = {
@@ -203,6 +219,7 @@ class DeviceConfig:
                     "name": room.name,
                     "note": room.note,
                     "lights": [light(i) for i in room.lights],
+                    "switches": [switch(i) for i in room.switches],
                     "covers": [plain(i) for i in room.covers],
                     "climate": plain(room.climate) if room.climate else None,
                 }
@@ -273,6 +290,7 @@ class _Parser:
             label=item["label"],
             entity_id=entity_id,
             dimmable=bool(item.get("dimmable")) and domain == "light",
+            hint=item.get("hint"),
         )
         self.config.devices[device_id] = device
         return device
@@ -293,6 +311,10 @@ class _Parser:
             self.device(item, "light", _LIGHT, prefix, f"{room['key']}_light_{n}")
             for n, item in enumerate(room["lights"])
         ]
+        switches = [
+            self.device(item, "switch", _SWITCH, prefix, f"{room['key']}_switch_{n}")
+            for n, item in enumerate(room["switches"])
+        ]
         covers = [
             self.device(item, "cover", _ENTITY, prefix, f"{room['key']}_cover_{n}")
             for n, item in enumerate(room["covers"])
@@ -310,6 +332,7 @@ class _Parser:
                 covers=tuple(d.id for d in covers if d),
                 climate=climate.id if climate else None,
                 note=room.get("note"),
+                switches=tuple(d.id for d in switches if d),
             )
         )
 
