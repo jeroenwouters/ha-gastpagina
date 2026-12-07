@@ -812,6 +812,8 @@ async def test_saturday_to_saturday_in_summer(harness: Harness) -> None:
             "min_nachten": 7,
             "aankomstdagen": ["za"],
             "vertrekdagen": ["za"],
+            "kort_vanaf_dagen": None,
+            "kort": None,
         }
     ]
     assert rules["tarieven"] == ["flexibel", "niet_annuleerbaar"]
@@ -950,6 +952,74 @@ async def test_request_rate_defaults_to_flexible(harness: Harness) -> None:
     assert md.read(option.description)["bedrag"] == "408.00"
 
 
+STAGED = {
+    "standaard": 90,
+    "seizoenen": [
+        {
+            "van": "2027-07-10",
+            "tot": "2027-08-15",
+            "per_nacht": 150,
+            "min_nachten": 7,
+            "aankomstdagen": ["za"],
+            "vertrekdagen": ["za"],
+            "kort_vanaf_dagen": 14,
+            "kort": {"min_nachten": 3, "aankomstdagen": ["ma", "vr", "za"]},
+        }
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("today", "short"),
+    [
+        (date(2027, 7, 1), False),  # 15 days before: full weeks only
+        (date(2027, 7, 2), True),  # 14 days before: short stays too
+        (date(2027, 7, 16), True),
+    ],
+)
+def test_staged_release(today: date, short: bool) -> None:
+    config, problems = parse_rental({"vertrekdagen": ["ma", "vr", "za"], "prijzen": STAGED})
+    assert problems == []
+    friday = date(2027, 7, 16)
+    assert config.min_nights_for(friday, today) == (3 if short else 7)
+    assert config.arrival_days_for(friday, today) == (
+        frozenset({0, 4, 5}) if short else frozenset({5})
+    )
+    # kort without vertrekdagen: the global setting, not the season's Saturday.
+    assert config.departure_days_for(friday, today) == (
+        frozenset({0, 4, 5}) if short else frozenset({5})
+    )
+    # Without a booking date (old callers) the season's own rules hold.
+    assert config.min_nights_for(friday) == 7
+
+
+@pytest.mark.parametrize(
+    "devices_yaml",
+    [DEVICES_YAML + "verhuur:\n  vertrekdagen: [ma, vr, za]\n  prijzen: " + json.dumps(STAGED)],
+)
+async def test_staged_release_on_the_website(harness: Harness) -> None:
+    status, body = await quote(harness, "2027-07-16", "2027-07-19")  # Friday to Monday
+    assert (status, body["error"]) == (400, "te_kort")  # in November: full weeks only
+    await harness.move_to(datetime(2027, 7, 3, 12, 0, tzinfo=TZ))
+    status, body = await quote(harness, "2027-07-16", "2027-07-19")
+    assert status == 200, body
+    assert body["logies"] == 3 * 150
+    status, body = await quote(harness, "2027-07-13", "2027-07-16")  # Tuesday
+    assert body == {"error": "aankomstdag", "aankomstdagen": ["ma", "vr", "za"]}
+    status, body = await quote(harness, "2027-07-23", "2027-07-26")  # 20 days: not yet
+    assert body["error"] == "te_kort"
+    rules = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    assert rules["seizoenen"][0]["kort_vanaf_dagen"] == 14
+    assert rules["seizoenen"][0]["kort"]["min_nachten"] == 3
+
+
+def test_short_needs_its_window() -> None:
+    season = {"van": "07-01", "tot": "08-31", "kort": {"min_nachten": 3}}
+    config, problems = parse_rental({"prijzen": {"standaard": 90, "seizoenen": [season]}})
+    assert not config.enabled
+    assert [p.issue_id for p in problems] == ["rental_invalid"]
+
+
 def test_example_config_is_valid() -> None:
     text = (Path(__file__).parent.parent / "config" / "gastpagina.yaml").read_text()
     config, problems = parse_rental(yaml_rental(text))
@@ -960,6 +1030,16 @@ def test_example_config_is_valid() -> None:
     assert config.night_price(date(2027, 11, 20)) == 75
     assert config.night_price(date(2028, 11, 20)) == 75  # 11-08..12-18: every year
     assert config.night_price(date(2028, 7, 20)) == 90
+    # Easter weekend: Friday arrival for 3 nights; the holiday after it: Saturday to Saturday,
+    # short stays from 21 days before.
+    easter = date(2027, 3, 26)
+    assert config.min_nights_for(easter, date(2027, 1, 10)) == 3
+    assert config.arrival_days_for(easter, date(2027, 1, 10)) is None
+    monday = date(2027, 3, 29)
+    assert config.arrival_days_for(monday, date(2027, 1, 10)) == frozenset({5})
+    assert config.arrival_days_for(monday, date(2027, 3, 8)) == frozenset({0, 4, 5})
+    assert config.min_nights_for(date(2027, 7, 20), date(2027, 7, 6)) == 3  # high summer: 14 days
+    assert config.min_nights_for(date(2027, 7, 20), date(2027, 7, 5)) == 7
 
 
 def yaml_rental(text: str) -> Any:

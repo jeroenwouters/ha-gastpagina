@@ -48,11 +48,22 @@ _PHONE = re.compile(r"\+?[0-9 ./()-]{6,30}")
 
 
 @dataclass(frozen=True, slots=True)
+class StayRules:
+    """Minimum stay and allowed weekdays; None means: the global setting."""
+
+    min_nights: int | None = None
+    arrival_days: frozenset[int] | None = None
+    departure_days: frozenset[int] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Season:
     """A period with its own price, minimum or arrival days.
 
     `MM-DD` bounds repeat every year (and may wrap past New Year); `YYYY-MM-DD`
-    bounds hold only for that one period.
+    bounds hold only for that one period. With `short_from_days`, the `short`
+    rules replace the season's own once arrival is that close (staged release:
+    full weeks first, short stays for what is left).
     """
 
     start: tuple[int, int] | date
@@ -61,6 +72,19 @@ class Season:
     min_nights: int | None
     arrival_days: frozenset[int] | None = None
     departure_days: frozenset[int] | None = None
+    short_from_days: int | None = None
+    short: StayRules | None = None
+
+    def rules(self, arrival: date, today: date | None) -> StayRules:
+        """The rules for a stay that starts on `arrival`, booked `today`."""
+        if (
+            self.short is not None
+            and self.short_from_days is not None
+            and today is not None
+            and (arrival - today).days <= self.short_from_days
+        ):
+            return self.short
+        return StayRules(self.min_nights, self.arrival_days, self.departure_days)
 
     def covers(self, day: date) -> bool:
         """Whether the day lies in the season, both ends included."""
@@ -139,24 +163,23 @@ class RentalConfig:
         """The first season that covers the day."""
         return next((s for s in self.seasons if s.covers(day)), None)
 
-    def min_nights_for(self, arrival: date) -> int:
+    def _rules(self, arrival: date, today: date | None) -> StayRules:
+        season = self.season(arrival)
+        return season.rules(arrival, today) if season is not None else StayRules()
+
+    def min_nights_for(self, arrival: date, today: date | None = None) -> int:
         """Minimum stay, as set for the season of the arrival day."""
-        season = self.season(arrival)
-        return season.min_nights if season and season.min_nights else self.min_nights
+        return self._rules(arrival, today).min_nights or self.min_nights
 
-    def arrival_days_for(self, arrival: date) -> frozenset[int] | None:
+    def arrival_days_for(self, arrival: date, today: date | None = None) -> frozenset[int] | None:
         """Allowed arrival weekdays: the arrival day's season, else the global setting."""
-        season = self.season(arrival)
-        if season is not None and season.arrival_days is not None:
-            return season.arrival_days
-        return self.arrival_days
+        days = self._rules(arrival, today).arrival_days
+        return days if days is not None else self.arrival_days
 
-    def departure_days_for(self, arrival: date) -> frozenset[int] | None:
+    def departure_days_for(self, arrival: date, today: date | None = None) -> frozenset[int] | None:
         """Allowed departure weekdays, also set by the season of the arrival day."""
-        season = self.season(arrival)
-        if season is not None and season.departure_days is not None:
-            return season.departure_days
-        return self.departure_days
+        days = self._rules(arrival, today).departure_days
+        return days if days is not None else self.departure_days
 
     def night_price(self, day: date) -> float | None:
         """Price of one night.
@@ -255,31 +278,44 @@ def _full_date(value: Any) -> date:
         raise vol.Invalid("geen geldige datum") from err
 
 
-def _same_kind_of_bounds(season: dict[str, Any]) -> dict[str, Any]:
+def _check_season(season: dict[str, Any]) -> dict[str, Any]:
     start, end = season["van"], season["tot"]
     if isinstance(start, date) != isinstance(end, date):
         raise vol.Invalid("van en tot: allebei MM-DD of allebei JJJJ-MM-DD")
     if isinstance(start, date) and isinstance(end, date) and start > end:
         raise vol.Invalid("tot ligt vóór van")
+    if ("kort" in season) != ("kort_vanaf_dagen" in season):
+        raise vol.Invalid("kort en kort_vanaf_dagen horen samen")
     return season
 
 
 _MONEY = vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))
 _PCT = vol.All(vol.Coerce(float), vol.Range(min=0, max=90))
 _DAYS = vol.All([vol.In(WEEKDAYS)], vol.Length(min=1))
+_MIN_NIGHTS = vol.All(vol.Coerce(int), vol.Range(min=1, max=60))
+_SHORT = vol.Schema(
+    {
+        vol.Optional("min_nachten"): _MIN_NIGHTS,
+        vol.Optional("aankomstdagen"): _DAYS,
+        vol.Optional("vertrekdagen"): _DAYS,
+    }
+)
 _SEASON = vol.All(
     vol.Schema(
         {
             vol.Required("van"): _checked_month_day,
             vol.Required("tot"): _checked_month_day,
             vol.Optional("per_nacht"): _MONEY,
-            vol.Optional("min_nachten"): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
+            vol.Optional("min_nachten"): _MIN_NIGHTS,
             # Overrule the global days for stays that start in this season.
             vol.Optional("aankomstdagen"): _DAYS,
             vol.Optional("vertrekdagen"): _DAYS,
+            # Staged release: these rules instead, this many days before arrival.
+            vol.Optional("kort_vanaf_dagen"): vol.All(vol.Coerce(int), vol.Range(min=0, max=365)),
+            vol.Optional("kort"): _SHORT,
         }
     ),
-    _same_kind_of_bounds,
+    _check_season,
 )
 _NON_REFUNDABLE = vol.Schema(
     {
@@ -367,6 +403,8 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
                     s.get("min_nachten"),
                     _weekdays(s.get("aankomstdagen")),
                     _weekdays(s.get("vertrekdagen")),
+                    s.get("kort_vanaf_dagen"),
+                    _short_rules(s.get("kort")),
                 )
                 for s in prices["seizoenen"]
             ),
@@ -385,6 +423,16 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
 
 def _weekdays(days: list[str] | None) -> frozenset[int] | None:
     return frozenset(WEEKDAYS.index(d) for d in days) if days else None
+
+
+def _short_rules(raw: dict[str, Any] | None) -> StayRules | None:
+    if raw is None:
+        return None
+    return StayRules(
+        raw.get("min_nachten"),
+        _weekdays(raw.get("aankomstdagen")),
+        _weekdays(raw.get("vertrekdagen")),
+    )
 
 
 # --- requests ------------------------------------------------------------------------------
@@ -536,7 +584,8 @@ class Website:
         nights = (departure - arrival).days
         if nights < 1 or nights > MAX_STAY_NIGHTS:
             raise RequestError("datums")
-        if nights < config.min_nights_for(arrival):
+        today = now.date()
+        if nights < config.min_nights_for(arrival, today):
             raise RequestError("te_kort")
         if not 1 <= guests <= config.max_guests:
             raise RequestError("personen")
@@ -550,10 +599,10 @@ class Website:
                 hours=config.lead_hours
             ):
                 raise RequestError("te_laat")
-        allowed = config.arrival_days_for(arrival)
+        allowed = config.arrival_days_for(arrival, today)
         if allowed is not None and arrival.weekday() not in allowed:
             raise RequestError("aankomstdag", aankomstdagen=day_names(allowed))
-        allowed = config.departure_days_for(arrival)
+        allowed = config.departure_days_for(arrival, today)
         if allowed is not None and departure.weekday() not in allowed:
             raise RequestError("vertrekdag", vertrekdagen=day_names(allowed))
 
@@ -769,17 +818,26 @@ _TARIFF_LABEL: Final = {TARIFF_FLEXIBLE: "flexibel", TARIFF_NON_REFUNDABLE: "nie
 
 
 def _has_rules(season: Season) -> bool:
-    return bool(season.min_nights or season.arrival_days or season.departure_days)
+    return bool(season.min_nights or season.arrival_days or season.departure_days or season.short)
 
 
 def _season_rules(season: Season) -> dict[str, Any]:
     start, end = season.labels()
+    short = season.short
     return {
         "van": start,
         "tot": end,
         "min_nachten": season.min_nights,
         "aankomstdagen": day_names(season.arrival_days),
         "vertrekdagen": day_names(season.departure_days),
+        "kort_vanaf_dagen": season.short_from_days,
+        "kort": {
+            "min_nachten": short.min_nights,
+            "aankomstdagen": day_names(short.arrival_days),
+            "vertrekdagen": day_names(short.departure_days),
+        }
+        if short
+        else None,
     }
 
 

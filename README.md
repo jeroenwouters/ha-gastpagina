@@ -305,6 +305,17 @@ seizoenen:
   - { van: "11-08", tot: "12-18", per_nacht: 75, min_nachten: 2 }   # elk jaar
 ```
 
+**Gefaseerd vrijgeven.** Met `kort_vanaf_dagen` en `kort` (altijd samen) verkoop je eerst
+volle weken. Vanaf zoveel dagen vóór de aankomstdag gelden de regels onder `kort` in plaats van
+die van het seizoen. Wat in `kort` ontbreekt, valt terug op de globale instelling, niet op die
+van het seizoen. Zo vul je de weken die nog vrij zijn met midweek of weekend:
+
+```yaml
+  - { van: "2027-07-10", tot: "2027-08-15", per_nacht: 150, min_nachten: 7,
+      aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 14,
+      kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
+```
+
 **Flexibel of niet-annuleerbaar.** Met `prijzen: niet_annuleerbaar:` kiest de gast tussen twee
 tarieven:
 

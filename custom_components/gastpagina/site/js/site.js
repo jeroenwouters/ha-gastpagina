@@ -176,6 +176,7 @@
       var seasons = data.seizoenen || [];
       if (seasons.some(function (s) { return s.min_nachten; })) rules += ", in sommige periodes langer";
       if (seasons.some(function (s) { return s.aankomstdagen; })) rules += ". In sommige periodes kom je op een vaste dag aan";
+      if (seasons.some(function (s) { return s.kort_vanaf_dagen != null; })) rules += ". Kort voor aankomst kan een korter verblijf soms toch";
       document.querySelectorAll("[data-rules]").forEach(function (el) { el.textContent = rules + "."; });
     })
     .catch(function () { say(msgDates, ERRORS.niet_beschikbaar, "fout"); });

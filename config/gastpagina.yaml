@@ -85,18 +85,26 @@ verhuur:
     # Een seizoensprijs geldt ook in het weekend. Het eerste passende seizoen telt.
     # van/tot: "MM-DD" = elk jaar, "JJJJ-MM-DD" = alleen die periode.
     # aankomstdagen/vertrekdagen in een seizoen gelden voor verblijven die erin beginnen.
+    # Gefaseerd vrijgeven: eerst alleen za-za; vanaf kort_vanaf_dagen vóór aankomst gelden
+    # de regels onder kort (midweek ma-vr, weekend vr-ma, of za-za, min. 3 nachten).
     seizoenen:
       - { van: "2027-02-20", tot: "2027-03-07", per_nacht: 90, min_nachten: 3 }    # krokus
       - { van: "2027-03-08", tot: "2027-03-25", per_nacht: 80, min_nachten: 2 }
-      - { van: "2027-03-26", tot: "2027-04-11", per_nacht: 100, min_nachten: 3 }   # Pasen
+      - { van: "2027-03-26", tot: "2027-03-27", per_nacht: 100, min_nachten: 3 }   # paasweekend
+      - { van: "2027-03-28", tot: "2027-04-11", per_nacht: 100, min_nachten: 7,     # paasvakantie
+          aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 21,
+          kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
       - { van: "2027-04-26", tot: "2027-05-09", per_nacht: 105, min_nachten: 3 }
       - { van: "2027-05-14", tot: "2027-05-17", per_nacht: 110, min_nachten: 3 }   # Pinksteren
       - { van: "2027-07-01", tot: "2027-07-09", per_nacht: 125, min_nachten: 7,
-          aankomstdagen: [za], vertrekdagen: [za] }
+          aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 21,
+          kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
       - { van: "2027-07-10", tot: "2027-08-15", per_nacht: 150, min_nachten: 7,
-          aankomstdagen: [za], vertrekdagen: [za] }
+          aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 14,
+          kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
       - { van: "2027-08-16", tot: "2027-08-31", per_nacht: 125, min_nachten: 7,
-          aankomstdagen: [za], vertrekdagen: [za] }
+          aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 21,
+          kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
       - { van: "2027-10-30", tot: "2027-11-07", per_nacht: 100, min_nachten: 3 }   # herfst
       - { van: "11-08", tot: "12-18", per_nacht: 75, min_nachten: 2 }              # elk jaar
     extra_gast_pn: 6          # per nacht per gast boven inbegrepen_gasten
