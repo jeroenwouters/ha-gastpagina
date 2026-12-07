@@ -154,7 +154,7 @@ class PriceView(_WebsiteView):
                 runtime.website.price(arrival, departure, guests), HTTPStatus.OK, request
             )
         except RequestError as err:
-            return self._reply({"error": err.error}, err.status, request)
+            return self._reply(err.reply(), err.status, request)
 
 
 class RequestView(_WebsiteView):
@@ -181,7 +181,7 @@ class RequestView(_WebsiteView):
         try:
             result = await runtime.website.async_request(body, request.remote or "unknown")
         except RequestError as err:
-            return self._reply({"error": err.error}, err.status, request)
+            return self._reply(err.reply(), err.status, request)
         await runtime.async_calendar_changed()
         return self._reply(result, HTTPStatus.CREATED, request)
 

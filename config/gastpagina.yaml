@@ -77,17 +77,33 @@ verhuur:
   termijn_uren: 24          # zo lang vóór aankomst kan je nog aanvragen
   maanden_vooruit: 18
   # websites: [https://hetzeemonster.be, https://www.hetzeemonster.be]   # site op eigen domein
-  # aankomstdagen: [vr, za, ma]   # optioneel
+  # aankomstdagen: [vr, za, ma]   # optioneel, voor het hele jaar; een seizoen kan het overschrijven
+  # vertrekdagen: [vr, zo, ma]    # idem
   prijzen:                  # indicatief op de website; Airbnb/Booking stel je daar zelf in
-    # Airbnb-prijzen min de servicekosten voor hosts (15,5% + btw = 18,755%), op hele euro's
-    standaard: 85             # Airbnb 105
-    weekendtoeslag_pct: 13    # vrijdag- en zaterdagnacht: 96 (Airbnb 118)
-    seizoenen:                # een seizoensprijs geldt ook in het weekend
-      - { van: "12-19", tot: "01-03", per_nacht: 106, min_nachten: 3 }   # Airbnb 130
-      - { van: "02-05", tot: "02-14", per_nacht: 106, min_nachten: 3 }
-      - { van: "02-19", tot: "02-28", per_nacht: 106, min_nachten: 3 }
-    extra_gast_pn: 6          # per nacht per gast boven 2 (Airbnb 7)
+    standaard: 90
+    weekendtoeslag_pct: 13    # vrijdag- en zaterdagnacht: 102
+    # Een seizoensprijs geldt ook in het weekend. Het eerste passende seizoen telt.
+    # van/tot: "MM-DD" = elk jaar, "JJJJ-MM-DD" = alleen die periode.
+    # aankomstdagen/vertrekdagen in een seizoen gelden voor verblijven die erin beginnen.
+    seizoenen:
+      - { van: "2027-02-20", tot: "2027-03-07", per_nacht: 90, min_nachten: 3 }    # krokus
+      - { van: "2027-03-08", tot: "2027-03-25", per_nacht: 80, min_nachten: 2 }
+      - { van: "2027-03-26", tot: "2027-04-11", per_nacht: 100, min_nachten: 3 }   # Pasen
+      - { van: "2027-04-26", tot: "2027-05-09", per_nacht: 105, min_nachten: 3 }
+      - { van: "2027-05-14", tot: "2027-05-17", per_nacht: 110, min_nachten: 3 }   # Pinksteren
+      - { van: "2027-07-01", tot: "2027-07-09", per_nacht: 125, min_nachten: 7,
+          aankomstdagen: [za], vertrekdagen: [za] }
+      - { van: "2027-07-10", tot: "2027-08-15", per_nacht: 150, min_nachten: 7,
+          aankomstdagen: [za], vertrekdagen: [za] }
+      - { van: "2027-08-16", tot: "2027-08-31", per_nacht: 125, min_nachten: 7,
+          aankomstdagen: [za], vertrekdagen: [za] }
+      - { van: "2027-10-30", tot: "2027-11-07", per_nacht: 100, min_nachten: 3 }   # herfst
+      - { van: "11-08", tot: "12-18", per_nacht: 75, min_nachten: 2 }              # elk jaar
+    extra_gast_pn: 6          # per nacht per gast boven inbegrepen_gasten
     inbegrepen_gasten: 2
-    weekkorting_pct: 10       # vanaf 7 nachten, zoals op Airbnb
-    schoonmaak: 154           # per verblijf (Airbnb 190)
+    weekkorting_pct: 0        # vanaf 7 nachten
+    schoonmaak: 154           # per verblijf
     toeristenbelasting_pp_pn: 0   # 0 = all-in prijs; de rij verdwijnt dan van de website
+    # Niet-annuleerbaar tarief: korting op nachten, extra gasten en schoonmaak (niet op
+    # toeristenbelasting). Wie boekt tot en met de vroegboekdatum krijgt de vroegboekkorting.
+    niet_annuleerbaar: { korting_pct: 7, vroegboek: { korting_pct: 10, tot: "2027-02-15" } }

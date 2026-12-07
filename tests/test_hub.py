@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import date, datetime, timedelta
 import json
+from pathlib import Path
 import re
 from typing import Any
 
@@ -13,6 +14,7 @@ from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import async_capture_events
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+import yaml
 
 from custom_components.gastpagina import ical, metadata as md
 from custom_components.gastpagina.const import (
@@ -762,3 +764,203 @@ async def test_price_extra_guests_and_week_discount(harness: Harness) -> None:
     body = await resp.json()
     assert (body["logies"], body["extra_gasten"], body["weekkorting"]) == (700, 84, 78.4)
     assert body["totaal"] == 755.6  # 10% off the nights and the extra guests, not the cleaning
+
+
+# --- 2027: arrival days per season, dated seasons, a non-refundable rate ------------------------
+
+SUMMER_YAML = """
+verhuur:
+  min_nachten: 2
+  max_personen: 4
+  termijn_uren: 24
+  prijzen:
+    standaard: 90
+    seizoenen:
+      - { van: "2027-07-10", tot: "2027-08-15", per_nacht: 150, min_nachten: 7,
+          aankomstdagen: [za], vertrekdagen: [za] }
+    schoonmaak: 154
+    niet_annuleerbaar: { korting_pct: 7, vroegboek: { korting_pct: 10, tot: "2027-02-15" } }
+"""
+SUMMER = pytest.mark.parametrize("devices_yaml", [DEVICES_YAML + SUMMER_YAML])
+
+
+async def quote(harness: Harness, arrival: str, departure: str) -> tuple[int, dict[str, Any]]:
+    resp = await harness.client.get(
+        f"/api/gastpagina/prijs?aankomst={arrival}&vertrek={departure}&personen=2"
+    )
+    return resp.status, await resp.json()
+
+
+@SUMMER
+async def test_saturday_to_saturday_in_summer(harness: Harness) -> None:
+    status, body = await quote(harness, "2027-07-16", "2027-07-23")  # Friday
+    assert (status, body) == (400, {"error": "aankomstdag", "aankomstdagen": ["za"]})
+    status, body = await quote(harness, "2027-07-17", "2027-07-24")  # Saturday
+    assert status == 200, body
+    assert body["logies"] == 7 * 150
+    status, body = await quote(harness, "2027-07-17", "2027-07-25")  # leaves on a Sunday
+    assert (status, body) == (400, {"error": "vertrekdag", "vertrekdagen": ["za"]})
+    # Outside the season any day will do (no global arrival days).
+    status, body = await quote(harness, "2027-06-04", "2027-06-06")  # Friday
+    assert status == 200, body
+    # The form learns the rules; requests get the same answer.
+    rules = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    assert rules["seizoenen"] == [
+        {
+            "van": "2027-07-10",
+            "tot": "2027-08-15",
+            "min_nachten": 7,
+            "aankomstdagen": ["za"],
+            "vertrekdagen": ["za"],
+        }
+    ]
+    assert rules["tarieven"] == ["flexibel", "niet_annuleerbaar"]
+    status, body = await ask(harness, aankomst="2027-07-16", vertrek="2027-07-23")
+    assert (status, body["error"]) == (400, "aankomstdag")
+
+
+def test_season_with_year_only_that_year() -> None:
+    config, problems = parse_rental(yaml_rental(SUMMER_YAML))
+    assert problems == []
+    assert config.night_price(date(2027, 7, 20)) == 150
+    assert config.min_nights_for(date(2027, 7, 17)) == 7
+    assert config.night_price(date(2028, 7, 20)) == 90  # a year later: standard price
+    assert config.min_nights_for(date(2028, 7, 15)) == 2
+    assert config.arrival_days_for(date(2028, 7, 14)) is None
+
+
+def test_first_matching_season_counts() -> None:
+    config, problems = parse_rental(
+        {
+            "prijzen": {
+                "standaard": 90,
+                "seizoenen": [
+                    {"van": "2027-12-20", "tot": "2027-12-31", "per_nacht": 120},
+                    {"van": "12-01", "tot": "01-05", "per_nacht": 75},
+                ],
+            }
+        }
+    )
+    assert problems == []
+    assert config.night_price(date(2027, 12, 24)) == 120
+    assert config.night_price(date(2028, 12, 24)) == 75  # the dated one is gone by then
+    assert config.night_price(date(2027, 12, 5)) == 75
+
+
+@pytest.mark.parametrize(
+    "season",
+    [
+        {"van": "2027-07-01", "tot": "08-31"},  # mixed
+        {"van": "2027-08-31", "tot": "2027-07-01"},  # backwards
+        {"van": "2027-02-30", "tot": "2027-03-05"},
+        {"van": "07-01", "tot": "08-31", "aankomstdagen": ["zaterdag"]},
+        {"van": "07-01", "tot": "08-31", "aankomstdagen": []},
+    ],
+)
+def test_invalid_seasons(season: dict[str, Any]) -> None:
+    config, problems = parse_rental({"prijzen": {"standaard": 90, "seizoenen": [season]}})
+    assert not config.enabled
+    assert [p.issue_id for p in problems] == ["rental_invalid"]
+
+
+NON_REFUNDABLE = {
+    "standaard": 100,
+    "extra_gast_pn": 6,
+    "schoonmaak": 50,
+    "toeristenbelasting_pp_pn": 2,
+    "niet_annuleerbaar": {"korting_pct": 7, "vroegboek": {"korting_pct": 10, "tot": "2027-02-15"}},
+}
+
+
+@pytest.mark.parametrize(
+    ("today", "pct", "early", "total"),
+    [
+        # 2 nights (200) + 1 extra guest (12) + cleaning (50) = 262; tax 3 x 2 x 2 = 12 on top.
+        (date(2027, 2, 15), 10, True, 274 - 26.2),  # the last early day still counts
+        (date(2027, 2, 16), 7, False, 274 - 18.34),
+    ],
+)
+def test_non_refundable(today: date, pct: float, early: bool, total: float) -> None:
+    config, problems = parse_rental({"prijzen": NON_REFUNDABLE})
+    assert problems == []
+    price = config.quote(date(2027, 3, 1), date(2027, 3, 3), 3, today)
+    assert price["totaal"] == 274
+    rates = price["tarieven"]
+    assert rates["flexibel"] == {"totaal": 274, "voorschot_pct": 30}
+    assert rates["niet_annuleerbaar"]["korting_pct"] == pct
+    assert rates["niet_annuleerbaar"]["vroegboek"] is early
+    assert rates["niet_annuleerbaar"]["totaal"] == round(total, 2)
+
+
+def test_non_refundable_without_early_booking() -> None:
+    prices = {**NON_REFUNDABLE, "niet_annuleerbaar": {"korting_pct": 7}}
+    config, _ = parse_rental({"prijzen": prices})
+    rate = config.quote(date(2027, 3, 1), date(2027, 3, 3), 3, date(2027, 1, 1))["tarieven"]
+    assert rate["niet_annuleerbaar"]["korting_pct"] == 7
+    assert rate["niet_annuleerbaar"]["vroegboek"] is False
+    assert rate["niet_annuleerbaar"]["totaal"] == 255.66
+
+
+def test_old_config_same_prices() -> None:
+    old = {"standaard": 100, "extra_gast_pn": 6, "weekkorting_pct": 10, "schoonmaak": 50}
+    old_config, problems = parse_rental({"prijzen": old})
+    assert problems == []
+    new_config, _ = parse_rental({"prijzen": {**old, "niet_annuleerbaar": {"korting_pct": 7}}})
+    for arrival, departure, guests in (
+        (date(2027, 1, 4), date(2027, 1, 6), 3),
+        (date(2027, 1, 4), date(2027, 1, 11), 4),
+    ):
+        before = old_config.quote(arrival, departure, guests, date(2026, 11, 4))
+        after = new_config.quote(arrival, departure, guests, date(2026, 11, 4))
+        assert "tarieven" not in before
+        assert {k: v for k, v in after.items() if k != "tarieven"} == before
+        assert after["tarieven"]["flexibel"]["totaal"] == before["totaal"]
+
+
+RATES_YAML = """\
+    niet_annuleerbaar: { korting_pct: 7, vroegboek: { korting_pct: 10, tot: "2027-02-15" } }
+"""
+
+
+@pytest.mark.parametrize("devices_yaml", [DEVICES_YAML + RENTAL_YAML + RATES_YAML])
+async def test_request_keeps_the_chosen_rate(harness: Harness) -> None:
+    requests = async_capture_events(harness.hass, EVENT_REQUEST)
+    status, body = await ask(harness, tarief="niet_annuleerbaar")
+    assert status == 201, body
+    # 330 nights + 60 cleaning, 10% off (booked before 15 February), + 18 tax.
+    assert (body["tarief"], body["bedrag"]) == ("niet_annuleerbaar", 369)
+    (option,) = options(harness)
+    meta = md.read(option.description)
+    assert (meta["tarief"], meta["bedrag"]) == ("niet_annuleerbaar", "369.00")
+    assert requests[0].data["prijs"] == 369
+    confirmed = async_capture_events(harness.hass, EVENT_REQUEST_CONFIRMED)
+    await harness.hass.services.async_call(
+        DOMAIN, "bevestig", {"booking": "An Peeters (website)"}, blocking=True
+    )
+    assert confirmed[0].data["tarief"] == "niet_annuleerbaar"
+
+
+@SITE
+async def test_request_rate_defaults_to_flexible(harness: Harness) -> None:
+    status, body = await ask(harness, tarief="niet_annuleerbaar")
+    assert (status, body["error"]) == (400, "tarief")  # not offered in this config
+    status, body = await ask(harness)
+    assert (status, body["tarief"], body["bedrag"]) == (201, "flexibel", 408)
+    (option,) = options(harness)
+    assert md.read(option.description)["bedrag"] == "408.00"
+
+
+def test_example_config_is_valid() -> None:
+    text = (Path(__file__).parent.parent / "config" / "gastpagina.yaml").read_text()
+    config, problems = parse_rental(yaml_rental(text))
+    assert problems == []
+    assert config.non_refundable is not None
+    assert config.arrival_days_for(date(2027, 7, 3)) == frozenset({5})  # Saturday
+    assert config.night_price(date(2027, 7, 20)) == 150
+    assert config.night_price(date(2027, 11, 20)) == 75
+    assert config.night_price(date(2028, 11, 20)) == 75  # 11-08..12-18: every year
+    assert config.night_price(date(2028, 7, 20)) == 90
+
+
+def yaml_rental(text: str) -> Any:
+    return yaml.safe_load(text)["verhuur"]

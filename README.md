@@ -288,7 +288,40 @@ daar zelf in. Een nacht kost `standaard`, op vrijdag- en zaterdagnacht verhoogd 
 `weekendtoeslag_pct` (afgerond op hele euro's, zoals Airbnb). Een seizoen met `per_nacht` gaat
 daar altijd voor, ook in het weekend. `extra_gast_pn` geldt per nacht voor elke gast boven
 `inbegrepen_gasten` (standaard 2). Vanaf 7 nachten gaat `weekkorting_pct` af van de nachten en
-de extra gasten. `schoonmaak` komt er één keer per verblijf bij, zonder korting.
+de extra gasten. `schoonmaak` komt er één keer per verblijf bij, zonder weekkorting.
+
+**Seizoenen.** `van`/`tot` als `MM-DD` gelden elk jaar (en mogen over Nieuwjaar lopen);
+als `JJJJ-MM-DD` alleen in die periode. Beide grenzen hebben dezelfde vorm. Het eerste seizoen
+in de lijst dat een dag dekt, telt. Een seizoen kan `per_nacht`, `min_nachten`,
+`aankomstdagen` en `vertrekdagen` hebben (`ma` … `zo`). Het seizoen van de aankomstdag beslist
+over de minimumduur en de toegelaten aankomst- en vertrekdagen. Zonder die velden geldt
+`verhuur: aankomstdagen` / `vertrekdagen` (of elke dag). Een weigering heeft code `aankomstdag`
+of `vertrekdag` met de toegelaten dagen erbij, bv. `{"error": "aankomstdag", "aankomstdagen": ["za"]}`.
+
+```yaml
+seizoenen:
+  - { van: "2027-07-10", tot: "2027-08-15", per_nacht: 150, min_nachten: 7,
+      aankomstdagen: [za], vertrekdagen: [za] }   # zomer 2027: van zaterdag tot zaterdag
+  - { van: "11-08", tot: "12-18", per_nacht: 75, min_nachten: 2 }   # elk jaar
+```
+
+**Flexibel of niet-annuleerbaar.** Met `prijzen: niet_annuleerbaar:` kiest de gast tussen twee
+tarieven:
+
+- *flexibel*: de gewone prijs, 30 % voorschot, gratis annuleren tot 6 weken vooraf;
+- *niet-annuleerbaar*: `korting_pct` af van nachten, extra gasten en schoonmaak (niet van de
+  toeristenbelasting), volledig bedrag bij boeking, geen terugbetaling. Wie boekt tot en met
+  `vroegboek: tot` krijgt `vroegboek: korting_pct` in de plaats.
+
+```yaml
+niet_annuleerbaar: { korting_pct: 7, vroegboek: { korting_pct: 10, tot: "2027-02-15" } }
+```
+
+De prijs-API geeft dan `tarieven.flexibel` en `tarieven.niet_annuleerbaar` (totaal, korting,
+`vroegboek`). Een aanvraag stuurt `tarief: flexibel|niet_annuleerbaar` mee (standaard flexibel);
+het tarief en het bedrag komen als `tarief:` en `bedrag:` in de afspraak en in de events. Zonder
+deze sectie blijft alles zoals voorheen. Annuleringen en betalingen regel je zelf; de
+integratie bewaart alleen de keuze.
 
 Geen scripts, lettertypes of widgets van derden toevoegen: de site draait op hetzelfde adres
 als HA. `/verhuur/` stuurt een strikte Content-Security-Policy mee.
@@ -348,8 +381,8 @@ per kanaal `binary_sensor.gastpagina_feed_<kanaal>_ok` en `sensor.gastpagina_fee
 | Methode | Pad | |
 |---|---|---|
 | GET | `/api/gastpagina/beschikbaarheid?van=&tot=` | bezette nachten (alleen datums) en de regels |
-| GET | `/api/gastpagina/prijs?aankomst=&vertrek=&personen=` | indicatieve prijs |
-| POST | `/api/gastpagina/aanvraag` | `naam, email, telefoon, personen, aankomst, vertrek, bericht` → `201` / `409 bezet` / `400` / `429` |
+| GET | `/api/gastpagina/prijs?aankomst=&vertrek=&personen=` | indicatieve prijs (met `tarieven` als niet-annuleerbaar aan staat) |
+| POST | `/api/gastpagina/aanvraag` | `naam, email, telefoon, personen, aankomst, vertrek, bericht, tarief` → `201` / `409 bezet` / `400` / `429` |
 
 De body van `aanvraag` is JSON, ook als `Content-Type: text/plain` (zo stuurt de site het, zodat de
 browser geen CORS-preflight doet). Sites onder `verhuur: websites:` krijgen CORS-headers.

@@ -39,6 +39,7 @@ from .devices import Problem
 
 WEEKDAYS = ("ma", "di", "wo", "do", "vr", "za", "zo")
 _MONTH_DAY = re.compile(r"(\d{2})-(\d{2})")
+_FULL_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}")
 _PHONE = re.compile(r"\+?[0-9 ./()-]{6,30}")
 
@@ -48,19 +49,64 @@ _PHONE = re.compile(r"\+?[0-9 ./()-]{6,30}")
 
 @dataclass(frozen=True, slots=True)
 class Season:
-    """A period of the year (may wrap past New Year) with its own price or minimum."""
+    """A period with its own price, minimum or arrival days.
 
-    start: tuple[int, int]
-    end: tuple[int, int]
+    `MM-DD` bounds repeat every year (and may wrap past New Year); `YYYY-MM-DD`
+    bounds hold only for that one period.
+    """
+
+    start: tuple[int, int] | date
+    end: tuple[int, int] | date
     per_night: float | None
     min_nights: int | None
+    arrival_days: frozenset[int] | None = None
+    departure_days: frozenset[int] | None = None
 
     def covers(self, day: date) -> bool:
-        """Whether this day (as month-day) lies in the season, both ends included."""
+        """Whether the day lies in the season, both ends included."""
+        if isinstance(self.start, date) and isinstance(self.end, date):
+            return self.start <= day <= self.end
+        if isinstance(self.start, date) or isinstance(self.end, date):
+            return False  # the schema never mixes the two
         md_ = (day.month, day.day)
         if self.start <= self.end:
             return self.start <= md_ <= self.end
         return md_ >= self.start or md_ <= self.end
+
+    def labels(self) -> tuple[str, str]:
+        """The bounds as written in the config (`MM-DD` or `YYYY-MM-DD`)."""
+        return _bound_label(self.start), _bound_label(self.end)
+
+
+def _bound_label(bound: tuple[int, int] | date) -> str:
+    if isinstance(bound, date):
+        return bound.isoformat()
+    return f"{bound[0]:02d}-{bound[1]:02d}"
+
+
+def day_names(days: frozenset[int] | None) -> list[str] | None:
+    """Weekday numbers as `ma`..`zo`, Monday first."""
+    return [WEEKDAYS[d] for d in sorted(days)] if days else None
+
+
+@dataclass(frozen=True, slots=True)
+class NonRefundable:
+    """The non-refundable rate: a discount, larger when booked early enough."""
+
+    pct: float
+    early_pct: float | None = None
+    early_until: date | None = None
+
+    def discount_pct(self, today: date) -> tuple[float, bool]:
+        """The discount for a booking made today, and whether it is the early one."""
+        if self.early_pct is not None and self.early_until and today <= self.early_until:
+            return self.early_pct, True
+        return self.pct, False
+
+
+TARIFF_FLEXIBLE: Final = "flexibel"
+TARIFF_NON_REFUNDABLE: Final = "niet_annuleerbaar"
+DEPOSIT_PCT: Final = 30  # flexible rate: deposit at booking
 
 
 _WEEKEND_NIGHTS: Final = frozenset({4, 5})  # Friday and Saturday nights
@@ -77,6 +123,7 @@ class RentalConfig:
     lead_hours: int = 24
     months_ahead: int = 18
     arrival_days: frozenset[int] | None = None
+    departure_days: frozenset[int] | None = None
     standard: float | None = None
     seasons: tuple[Season, ...] = ()
     cleaning: float = 0.0
@@ -85,6 +132,7 @@ class RentalConfig:
     included_guests: int = 0
     extra_guest: float = 0.0
     week_discount_pct: float = 0.0
+    non_refundable: NonRefundable | None = None
     origins: frozenset[str] = frozenset()
 
     def season(self, day: date) -> Season | None:
@@ -95,6 +143,20 @@ class RentalConfig:
         """Minimum stay, as set for the season of the arrival day."""
         season = self.season(arrival)
         return season.min_nights if season and season.min_nights else self.min_nights
+
+    def arrival_days_for(self, arrival: date) -> frozenset[int] | None:
+        """Allowed arrival weekdays: the arrival day's season, else the global setting."""
+        season = self.season(arrival)
+        if season is not None and season.arrival_days is not None:
+            return season.arrival_days
+        return self.arrival_days
+
+    def departure_days_for(self, arrival: date) -> frozenset[int] | None:
+        """Allowed departure weekdays, also set by the season of the arrival day."""
+        season = self.season(arrival)
+        if season is not None and season.departure_days is not None:
+            return season.departure_days
+        return self.departure_days
 
     def night_price(self, day: date) -> float | None:
         """Price of one night.
@@ -111,30 +173,121 @@ class RentalConfig:
             return float(round(self.standard * (1 + self.weekend_pct / 100)))
         return self.standard
 
+    def quote(self, arrival: date, departure: date, guests: int, today: date) -> dict[str, Any]:
+        """Indicative price; raises RequestError("geen_prijs") when a night has none.
 
-def _month_day(value: Any) -> tuple[int, int]:
-    match = _MONTH_DAY.fullmatch(str(value).strip())
+        `totaal` is the flexible rate. With a non-refundable rate configured,
+        `tarieven` holds both; its discount covers the nights, the extra guests
+        and the cleaning, never the tourist tax.
+        """
+        nights = [arrival + timedelta(days=i) for i in range((departure - arrival).days)]
+        per_night = [self.night_price(day) for day in nights]
+        if any(p is None for p in per_night):
+            raise RequestError("geen_prijs", 404)
+        lodging = round(sum(p for p in per_night if p is not None), 2)
+        extra = round(self.extra_guest * max(0, guests - self.included_guests) * len(nights), 2)
+        discount = 0.0
+        if len(nights) >= _WEEK and self.week_discount_pct:
+            discount = round((lodging + extra) * self.week_discount_pct / 100, 2)
+        tax = round(self.tourist_tax * guests * len(nights), 2)
+        total = round(lodging + extra - discount + self.cleaning + tax, 2)
+        result: dict[str, Any] = {
+            "nachten": len(nights),
+            "logies": lodging,
+            "extra_gasten": extra,
+            "weekkorting": discount,
+            "schoonmaak": self.cleaning,
+            "toeristenbelasting": tax,
+            "totaal": total,
+            "indicatief": True,
+        }
+        if (rate := self.non_refundable) is not None:
+            pct, early = rate.discount_pct(today)
+            off = round((lodging + extra - discount + self.cleaning) * pct / 100, 2)
+            result["tarieven"] = {
+                TARIFF_FLEXIBLE: {"totaal": total, "voorschot_pct": DEPOSIT_PCT},
+                TARIFF_NON_REFUNDABLE: {
+                    "totaal": round(total - off, 2),
+                    "korting_pct": pct,
+                    "korting": off,
+                    "vroegboek": early,
+                    "vroegboek_tot": rate.early_until.isoformat()
+                    if early and rate.early_until
+                    else None,
+                },
+            }
+        return result
+
+    @staticmethod
+    def tariff_total(price: dict[str, Any], tariff: str) -> float:
+        """The total of the chosen rate in a quote."""
+        if tariff == TARIFF_FLEXIBLE or "tarieven" not in price:
+            return price["totaal"]
+        return price["tarieven"][tariff]["totaal"]
+
+
+def _month_day(value: Any) -> tuple[int, int] | date:
+    text = str(value).strip()
+    if _FULL_DATE.fullmatch(text):
+        return date.fromisoformat(text)
+    match = _MONTH_DAY.fullmatch(text)
     if not match:
-        raise vol.Invalid("verwacht MM-DD")
+        raise vol.Invalid("verwacht MM-DD of JJJJ-MM-DD")
     month, day = int(match.group(1)), int(match.group(2))
     date(2024, month, day)  # raises for 02-30 and the like (2024: 02-29 is fine)
     return month, day
 
 
-def _checked_month_day(value: Any) -> tuple[int, int]:
+def _checked_month_day(value: Any) -> tuple[int, int] | date:
     try:
         return _month_day(value)
     except ValueError as err:
         raise vol.Invalid("geen geldige datum") from err
 
 
+def _full_date(value: Any) -> date:
+    text = str(value).strip()
+    if not _FULL_DATE.fullmatch(text):
+        raise vol.Invalid("verwacht JJJJ-MM-DD")
+    try:
+        return date.fromisoformat(text)
+    except ValueError as err:
+        raise vol.Invalid("geen geldige datum") from err
+
+
+def _same_kind_of_bounds(season: dict[str, Any]) -> dict[str, Any]:
+    start, end = season["van"], season["tot"]
+    if isinstance(start, date) != isinstance(end, date):
+        raise vol.Invalid("van en tot: allebei MM-DD of allebei JJJJ-MM-DD")
+    if isinstance(start, date) and isinstance(end, date) and start > end:
+        raise vol.Invalid("tot ligt vóór van")
+    return season
+
+
 _MONEY = vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))
-_SEASON = vol.Schema(
+_PCT = vol.All(vol.Coerce(float), vol.Range(min=0, max=90))
+_DAYS = vol.All([vol.In(WEEKDAYS)], vol.Length(min=1))
+_SEASON = vol.All(
+    vol.Schema(
+        {
+            vol.Required("van"): _checked_month_day,
+            vol.Required("tot"): _checked_month_day,
+            vol.Optional("per_nacht"): _MONEY,
+            vol.Optional("min_nachten"): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
+            # Overrule the global days for stays that start in this season.
+            vol.Optional("aankomstdagen"): _DAYS,
+            vol.Optional("vertrekdagen"): _DAYS,
+        }
+    ),
+    _same_kind_of_bounds,
+)
+_NON_REFUNDABLE = vol.Schema(
     {
-        vol.Required("van"): _checked_month_day,
-        vol.Required("tot"): _checked_month_day,
-        vol.Optional("per_nacht"): _MONEY,
-        vol.Optional("min_nachten"): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
+        vol.Required("korting_pct"): _PCT,
+        vol.Optional("vroegboek"): {
+            vol.Required("korting_pct"): _PCT,
+            vol.Required("tot"): _full_date,
+        },
     }
 )
 _PRICES = vol.Schema(
@@ -153,6 +306,7 @@ _PRICES = vol.Schema(
         vol.Optional("weekkorting_pct", default=0): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=90)
         ),
+        vol.Optional("niet_annuleerbaar"): _NON_REFUNDABLE,
     }
 )
 _ORIGIN = r"^https://[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?/?$"
@@ -168,6 +322,7 @@ _RENTAL = vol.Schema(
             vol.Coerce(int), vol.Range(min=1, max=24)
         ),
         vol.Optional("aankomstdagen"): [vol.In(WEEKDAYS)],
+        vol.Optional("vertrekdagen"): [vol.In(WEEKDAYS)],
         vol.Optional("prijzen", default=dict): _PRICES,
         # Websites elders (bv. https://hetzeemonster.be) die deze API mogen aanspreken.
         vol.Optional("websites", default=list): [vol.All(str, vol.Lower, vol.Match(_ORIGIN))],
@@ -186,7 +341,14 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             Problem("rental_invalid", "rental_invalid", {"error": str(err)[:200]})
         ]
     prices = data["prijzen"]
-    days = data.get("aankomstdagen")
+    non_refundable = None
+    if (rate := prices.get("niet_annuleerbaar")) is not None:
+        early = rate.get("vroegboek") or {}
+        non_refundable = NonRefundable(
+            pct=rate["korting_pct"],
+            early_pct=early.get("korting_pct"),
+            early_until=early.get("tot"),
+        )
     return (
         RentalConfig(
             enabled=True,
@@ -194,10 +356,18 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             max_guests=data["max_personen"],
             lead_hours=data["termijn_uren"],
             months_ahead=data["maanden_vooruit"],
-            arrival_days=frozenset(WEEKDAYS.index(d) for d in days) if days else None,
+            arrival_days=_weekdays(data.get("aankomstdagen")),
+            departure_days=_weekdays(data.get("vertrekdagen")),
             standard=prices.get("standaard"),
             seasons=tuple(
-                Season(s["van"], s["tot"], s.get("per_nacht"), s.get("min_nachten"))
+                Season(
+                    s["van"],
+                    s["tot"],
+                    s.get("per_nacht"),
+                    s.get("min_nachten"),
+                    _weekdays(s.get("aankomstdagen")),
+                    _weekdays(s.get("vertrekdagen")),
+                )
                 for s in prices["seizoenen"]
             ),
             cleaning=prices["schoonmaak"],
@@ -206,10 +376,15 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             included_guests=prices["inbegrepen_gasten"],
             extra_guest=prices["extra_gast_pn"],
             week_discount_pct=prices["weekkorting_pct"],
+            non_refundable=non_refundable,
             origins=frozenset(o.rstrip("/") for o in data["websites"]),
         ),
         [],
     )
+
+
+def _weekdays(days: list[str] | None) -> frozenset[int] | None:
+    return frozenset(WEEKDAYS.index(d) for d in days) if days else None
 
 
 # --- requests ------------------------------------------------------------------------------
@@ -241,6 +416,9 @@ REQUEST_SCHEMA = vol.Schema(
         vol.Required("aankomst"): _iso_date,
         vol.Required("vertrek"): _iso_date,
         vol.Optional("bericht", default=""): vol.All(str, vol.Length(max=1000)),
+        vol.Optional("tarief", default=TARIFF_FLEXIBLE): vol.In(
+            [TARIFF_FLEXIBLE, TARIFF_NON_REFUNDABLE]
+        ),
         # Honeypot: hidden on the page, so only bots fill it in.
         vol.Optional("website", default=""): vol.All(str, vol.Length(max=200)),
     }
@@ -277,11 +455,16 @@ class WebsiteSettings:
 class RequestError(Exception):
     """A request the website should refuse; `error` is the code in the JSON reply."""
 
-    def __init__(self, error: str, status: int = 400) -> None:
-        """Remember the reply."""
+    def __init__(self, error: str, status: int = 400, **details: Any) -> None:
+        """Remember the reply; `details` go into the JSON next to `error`."""
         super().__init__(error)
         self.error = error
         self.status = status
+        self.details = details
+
+    def reply(self) -> dict[str, Any]:
+        """The JSON body."""
+        return {"error": self.error, **self.details}
 
 
 class Website:
@@ -330,46 +513,20 @@ class Website:
             "min_nachten": config.min_nights,
             "max_personen": config.max_guests,
             "termijn_uren": config.lead_hours,
-            "aankomstdagen": sorted(WEEKDAYS[d] for d in config.arrival_days)
-            if config.arrival_days
-            else None,
-            "seizoenen": [
-                {
-                    "van": f"{s.start[0]:02d}-{s.start[1]:02d}",
-                    "tot": f"{s.end[0]:02d}-{s.end[1]:02d}",
-                    "min_nachten": s.min_nights,
-                }
-                for s in config.seasons
-                if s.min_nights
-            ],
+            "aankomstdagen": day_names(config.arrival_days),
+            "vertrekdagen": day_names(config.departure_days),
+            "seizoenen": [_season_rules(s) for s in config.seasons if _has_rules(s)],
+            "tarieven": [TARIFF_FLEXIBLE, TARIFF_NON_REFUNDABLE]
+            if config.non_refundable
+            else [TARIFF_FLEXIBLE],
             "inchecken": self.settings.check_in.strftime("%H:%M"),
             "uitchecken": self.settings.check_out.strftime("%H:%M"),
         }
 
     def price(self, arrival: date, departure: date, guests: int) -> dict[str, Any]:
         """Indicative price; raises RequestError."""
-        config = self.config
         self._check_stay(arrival, departure, guests, check_lead=False)
-        nights = [arrival + timedelta(days=i) for i in range((departure - arrival).days)]
-        per_night = [config.night_price(day) for day in nights]
-        if any(p is None for p in per_night):
-            raise RequestError("geen_prijs", 404)
-        lodging = round(sum(p for p in per_night if p is not None), 2)
-        extra = round(config.extra_guest * max(0, guests - config.included_guests) * len(nights), 2)
-        discount = 0.0
-        if len(nights) >= _WEEK and config.week_discount_pct:
-            discount = round((lodging + extra) * config.week_discount_pct / 100, 2)
-        tax = round(config.tourist_tax * guests * len(nights), 2)
-        return {
-            "nachten": len(nights),
-            "logies": lodging,
-            "extra_gasten": extra,
-            "weekkorting": discount,
-            "schoonmaak": config.cleaning,
-            "toeristenbelasting": tax,
-            "totaal": round(lodging + extra - discount + config.cleaning + tax, 2),
-            "indicatief": True,
-        }
+        return self.config.quote(arrival, departure, guests, dt_util.now().date())
 
     def _check_stay(
         self, arrival: date, departure: date, guests: int, *, check_lead: bool = True
@@ -393,8 +550,12 @@ class Website:
                 hours=config.lead_hours
             ):
                 raise RequestError("te_laat")
-        if config.arrival_days is not None and arrival.weekday() not in config.arrival_days:
-            raise RequestError("aankomstdag")
+        allowed = config.arrival_days_for(arrival)
+        if allowed is not None and arrival.weekday() not in allowed:
+            raise RequestError("aankomstdag", aankomstdagen=day_names(allowed))
+        allowed = config.departure_days_for(arrival)
+        if allowed is not None and departure.weekday() not in allowed:
+            raise RequestError("vertrekdag", vertrekdagen=day_names(allowed))
 
     # --- requests ----------------------------------------------------------------------------
 
@@ -406,11 +567,15 @@ class Website:
         if not self._limiter.allow(ip, now):
             raise RequestError("te_veel_aanvragen", 429)
         arrival, departure = body["aankomst"], body["vertrek"]
+        tariff = body["tarief"]
         self._check_stay(arrival, departure, body["personen"])
+        if tariff == TARIFF_NON_REFUNDABLE and self.config.non_refundable is None:
+            raise RequestError("tarief")
         try:
             price = self.price(arrival, departure, body["personen"])
         except RequestError:
             price = None
+        amount = RentalConfig.tariff_total(price, tariff) if price else None
         tz = dt_util.get_default_time_zone()
         start = datetime.combine(arrival, self.settings.check_in, tz)
         end = datetime.combine(departure, self.settings.check_out, tz)
@@ -438,6 +603,8 @@ class Website:
                     md.EMAIL: body["email"],
                     md.PHONE: body["telefoon"],
                     md.REQUESTED: dt_util.utcnow().isoformat(timespec="seconds"),
+                    md.TARIFF: tariff,
+                    md.AMOUNT: _amount(amount),
                 },
             )
             try:
@@ -455,19 +622,27 @@ class Website:
                 "aankomst": start.isoformat(),
                 "vertrek": end.isoformat(),
                 "bericht": body["bericht"],
-                "prijs": price["totaal"] if price else None,
+                "prijs": amount,
+                "tarief": tariff,
                 "vervalt": dt_util.as_local(expires).isoformat(),
             },
         )
         persistent_notification.async_create(
             self.hass,
             f"{body['naam']}, {body['personen']} personen, {arrival:%d-%m-%Y} tot "
-            f"{departure:%d-%m-%Y}. Bevestig of weiger met gastpagina.bevestig of "
-            "gastpagina.weiger.",
+            f"{departure:%d-%m-%Y}, tarief {_TARIFF_LABEL[tariff]}"
+            + (f" (€ {_amount(amount)})" if amount is not None else "")
+            + ". Bevestig of weiger met gastpagina.bevestig of gastpagina.weiger.",
             title="Nieuwe aanvraag via de website",
             notification_id=f"{DOMAIN}_request_{arrival:%Y%m%d}_{email[:20]}",
         )
-        return {"status": md.STATUS_OPTION, "nachten": (departure - arrival).days, "prijs": price}
+        return {
+            "status": md.STATUS_OPTION,
+            "nachten": (departure - arrival).days,
+            "prijs": price,
+            "tarief": tariff,
+            "bedrag": amount,
+        }
 
     async def _find_option(self, query: str) -> occupancy.Stay:
         wanted = query.strip().casefold()
@@ -522,6 +697,8 @@ class Website:
             "personen": stay.meta.get(md.GUESTS, ""),
             "aankomst": dt_util.as_local(stay.event.start_datetime_local).isoformat(),
             "vertrek": dt_util.as_local(stay.event.end_datetime_local).isoformat(),
+            "tarief": stay.meta.get(md.TARIFF, ""),
+            "bedrag": stay.meta.get(md.AMOUNT, ""),
         }
 
     @staticmethod
@@ -586,6 +763,29 @@ class Website:
     def open_requests(self, all_stays: list[occupancy.Stay]) -> int:
         """Options waiting for the owner."""
         return sum(s.is_option for s in all_stays)
+
+
+_TARIFF_LABEL: Final = {TARIFF_FLEXIBLE: "flexibel", TARIFF_NON_REFUNDABLE: "niet-annuleerbaar"}
+
+
+def _has_rules(season: Season) -> bool:
+    return bool(season.min_nights or season.arrival_days or season.departure_days)
+
+
+def _season_rules(season: Season) -> dict[str, Any]:
+    start, end = season.labels()
+    return {
+        "van": start,
+        "tot": end,
+        "min_nachten": season.min_nights,
+        "aankomstdagen": day_names(season.arrival_days),
+        "vertrekdagen": day_names(season.departure_days),
+    }
+
+
+def _amount(value: float | None) -> str | None:
+    """An amount for the calendar: `1234.5` → `1234.50`; None stays None."""
+    return None if value is None else f"{value:.2f}"
 
 
 def _quoted(message: str) -> str:

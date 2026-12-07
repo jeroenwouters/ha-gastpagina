@@ -24,6 +24,8 @@ EMAIL: Final = "email"
 PHONE: Final = "telefoon"
 REQUESTED: Final = "aangevraagd"
 BLOCKS: Final = "blokkeert"
+TARIFF: Final = "tarief"  # website request: flexibel or niet_annuleerbaar
+AMOUNT: Final = "bedrag"  # website request: indicative total of that rate
 
 KEYS: Final = (
     SOURCE,
@@ -37,6 +39,8 @@ KEYS: Final = (
     PHONE,
     REQUESTED,
     BLOCKS,
+    TARIFF,
+    AMOUNT,
 )
 # Personal data, removed some weeks after the stay.
 PERSONAL: Final = (PHONE4, EMAIL, PHONE, RESERVATION)

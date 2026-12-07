@@ -116,15 +116,38 @@
     verleden: "Die datum is al voorbij.",
     te_laat: "Zo kort op voorhand kunnen we niet meer bevestigen. Bel of mail ons even.",
     aankomstdag: "Op die dag kun je niet aankomen.",
+    vertrekdag: "Op die dag kun je niet vertrekken.",
+    tarief: "Dat tarief bieden we niet aan. Kies het flexibele tarief.",
     datums: "Kies een vertrek na je aankomst.",
     te_veel_aanvragen: "Er staat al een aanvraag van jou open, of er kwamen net te veel aanvragen binnen. Probeer het later opnieuw of mail ons.",
     niet_beschikbaar: "Boeken lukt nu even niet online. Probeer het later opnieuw of mail ons.",
     geen_prijs: "Voor die periode hebben we nog geen prijs. Stuur gerust een aanvraag."
   };
   var FIELDS = { naam: "Vul je naam in.", email: "Kijk je e-mailadres na.", telefoon: "Kijk je telefoonnummer na." };
+  var DAYS = { ma: "maandag", di: "dinsdag", wo: "woensdag", "do": "donderdag", vr: "vrijdag", za: "zaterdag", zo: "zondag" };
+  var RATES = {
+    flexibel: { name: "Flexibel", text: "30 % voorschot. Gratis annuleren tot 6 weken voor aankomst." },
+    niet_annuleerbaar: { name: "Niet-annuleerbaar", text: "Je betaalt het volledige bedrag bij de boeking. Annuleer je, dan krijg je niets terug." }
+  };
+  var rate = "flexibel";
+
+  function dayList(days) {
+    var names = days.map(function (d) { return DAYS[d] || d; });
+    return names.length > 1 ? names.slice(0, -1).join(", ") + " of " + names[names.length - 1] : names[0];
+  }
+  /* The server's error, with the allowed days when it names them. */
+  function errorText(body) {
+    body = body || {};
+    if (body.error === "aankomstdag" && body.aankomstdagen) return "In die periode kun je alleen op " + dayList(body.aankomstdagen) + " aankomen.";
+    if (body.error === "vertrekdag" && body.vertrekdagen) return "In die periode kun je alleen op " + dayList(body.vertrekdagen) + " vertrekken.";
+    return ERRORS[body.error] || ERRORS.niet_beschikbaar;
+  }
 
   function say(el, text, kind) { el.textContent = text || ""; el.setAttribute("data-kind", kind || ""); }
-  function euro(v) { return (v < 0 ? "− € " : "€ ") + Math.abs(Number(v)).toLocaleString("nl-BE", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  function euro(v) {
+    var n = Math.abs(Number(v)), cents = Math.round(n * 100) % 100 ? 2 : 0; // € 403,20, not € 403,2
+    return (v < 0 ? "− € " : "€ ") + n.toLocaleString("nl-BE", { minimumFractionDigits: cents, maximumFractionDigits: 2 });
+  }
   function value(name) { return (form.elements[name].value || "").trim(); }
   function nightsFree(a, b) {
     if (!info) return true;
@@ -133,6 +156,7 @@
   function setButton(text) { submit.firstChild.nodeValue = text + " "; }
   function reset() {
     priced = false;
+    rate = "flexibel";
     priceBox.hidden = true;
     contact.hidden = true;
     setButton("Beschikbaarheid bekijken");
@@ -149,7 +173,9 @@
       form.elements.vertrek.max = data.tot;
       var rules = "Inchecken vanaf " + data.inchecken + ", uitchecken tot " + data.uitchecken +
         ". Minimum " + data.min_nachten + " nachten";
-      if (data.seizoenen && data.seizoenen.length) rules += ", in sommige periodes langer";
+      var seasons = data.seizoenen || [];
+      if (seasons.some(function (s) { return s.min_nachten; })) rules += ", in sommige periodes langer";
+      if (seasons.some(function (s) { return s.aankomstdagen; })) rules += ". In sommige periodes kom je op een vaste dag aan";
       document.querySelectorAll("[data-rules]").forEach(function (el) { el.textContent = rules + "."; });
     })
     .catch(function () { say(msgDates, ERRORS.niet_beschikbaar, "fout"); });
@@ -175,13 +201,44 @@
     return true;
   }
 
+  /* Two rates side by side; the guest picks one, flexible by default. */
+  function rateChoice(rates) {
+    var box = document.createElement("fieldset");
+    box.className = "zm-rates";
+    var legend = document.createElement("legend");
+    legend.textContent = "Kies je tarief";
+    box.appendChild(legend);
+    ["flexibel", "niet_annuleerbaar"].forEach(function (key) {
+      var r = rates[key];
+      if (!r) return;
+      var label = document.createElement("label"), input = document.createElement("input");
+      var head = document.createElement("span"), name = document.createElement("strong"), amount = document.createElement("strong");
+      var text = document.createElement("span");
+      label.className = "zm-rate";
+      input.type = "radio"; input.name = "tarief"; input.value = key; input.checked = key === rate;
+      input.addEventListener("change", function () { if (input.checked) rate = key; });
+      head.className = "zm-rate-head";
+      name.textContent = RATES[key].name;
+      amount.textContent = euro(r.totaal);
+      head.appendChild(name); head.appendChild(amount);
+      text.className = "zm-rate-text";
+      text.textContent = RATES[key].text;
+      if (key === "niet_annuleerbaar" && r.korting_pct) {
+        text.textContent = r.korting_pct + (r.vroegboek ? " % vroegboekkorting. " : " % korting. ") + text.textContent;
+      }
+      label.appendChild(input); label.appendChild(head); label.appendChild(text);
+      box.appendChild(label);
+    });
+    return box;
+  }
+
   function showPrice() {
     var q = "aankomst=" + value("aankomst") + "&vertrek=" + value("vertrek") + "&personen=" + value("personen");
     submit.disabled = true;
     return fetch(API + "prijs?" + q, { headers: { Accept: "application/json" } })
       .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
       .then(function (res) {
-        if (!res.ok && res.body.error !== "geen_prijs") { say(msgDates, ERRORS[res.body.error] || ERRORS.niet_beschikbaar, "fout"); return; }
+        if (!res.ok && res.body.error !== "geen_prijs") { say(msgDates, errorText(res.body), "fout"); return; }
         say(msgDates, "Vrij. Vul je gegevens in en stuur je aanvraag.", "ok");
         priceBox.textContent = "";
         if (res.ok) {
@@ -196,9 +253,10 @@
             dt.textContent = row[0]; dd.textContent = euro(row[1]); dl.appendChild(dt); dl.appendChild(dd);
           });
           var dt = document.createElement("dt"), dd = document.createElement("dd");
-          dt.textContent = "Totaal (indicatief)"; dd.textContent = euro(p.totaal);
+          dt.textContent = p.tarieven ? "Totaal flexibel (indicatief)" : "Totaal (indicatief)"; dd.textContent = euro(p.totaal);
           dt.className = dd.className = "zm-total"; dl.appendChild(dt); dl.appendChild(dd);
           priceBox.appendChild(dl);
+          if (p.tarieven) priceBox.appendChild(rateChoice(p.tarieven));
           priceBox.hidden = false;
         }
         contact.hidden = false;
@@ -219,7 +277,8 @@
     var body = {
       naam: value("naam"), email: value("email"), telefoon: value("telefoon"),
       personen: Number(value("personen")), aankomst: value("aankomst"), vertrek: value("vertrek"),
-      bericht: form.elements.bericht.value, website: form.elements.website.value
+      bericht: form.elements.bericht.value, website: form.elements.website.value,
+      tarief: rate
     };
     fetch(API + "aanvraag", {
       method: "POST",
@@ -241,7 +300,7 @@
         }
         var b = res.body || {};
         if (b.veld && FIELDS[b.veld]) say(msgForm, FIELDS[b.veld], "fout");
-        else say(msgForm, ERRORS[b.error] || ERRORS.niet_beschikbaar, "fout");
+        else say(msgForm, errorText(b), "fout");
         if (b.error === "bezet") { reset(); say(msgDates, ERRORS.bezet, "fout"); }
       })
       .catch(function () { say(msgForm, ERRORS.niet_beschikbaar, "fout"); })
