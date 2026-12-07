@@ -659,7 +659,9 @@ async def test_site_files(harness: Harness, tmp_path: Any) -> None:
     resp = await harness.client.get("/verhuur/privacy.html")
     assert resp.status == 200
     assert "Privacy." in await resp.text()
-    assert (await harness.client.get("/verhuur/css/site.css")).status == 200
+    css = await harness.client.get("/verhuur/css/site.css")
+    assert css.status == 200
+    assert css.headers["Cache-Control"] == "no-cache"  # an update shows at once
 
 
 # --- 51. the importer leaves manual events alone -----------------------------------------------

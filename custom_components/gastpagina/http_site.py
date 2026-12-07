@@ -223,7 +223,10 @@ class SiteView(_PublicView):
         if file is None:
             return web.Response(status=HTTPStatus.NOT_FOUND, headers=_SITE_HEADERS)
         content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        cache = "no-cache" if file.suffix == ".html" else "public, max-age=86400"
+        # Pages, styles and scripts change with each update: browsers check them every
+        # time (cheap, FileResponse sends an ETag). Photos and fonts may stay a day.
+        fresh = file.suffix in {".html", ".css", ".js"}
+        cache = "no-cache" if fresh else "public, max-age=86400"
         return web.FileResponse(
             file,
             headers={**_SITE_HEADERS, "Cache-Control": cache, "Content-Type": content_type},
