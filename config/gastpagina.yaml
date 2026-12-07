@@ -77,6 +77,10 @@ verhuur:
   termijn_uren: 24          # zo lang vóór aankomst kan je nog aanvragen
   maanden_vooruit: 18
   # websites: [https://hetzeemonster.be, https://www.hetzeemonster.be]   # site op eigen domein
+  # Eerst via de eigen site verkopen: zet de periode op Airbnb dicht en zet ze hier.
+  # Airbnb-/Booking-blokkades (geen echte reservaties) tellen dan niet mee op de website.
+  # eigen_verkoop:
+  #   - { van: "2027-03-01", tot: "2027-11-12" }   # laatste nacht inbegrepen
   # aankomstdagen: [vr, za, ma]   # optioneel, voor het hele jaar; een seizoen kan het overschrijven
   # vertrekdagen: [vr, zo, ma]    # idem
   prijzen:                  # indicatief op de website; Airbnb/Booking stel je daar zelf in
