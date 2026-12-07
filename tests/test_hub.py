@@ -1154,3 +1154,13 @@ def test_example_config_is_valid() -> None:
 
 def yaml_rental(text: str) -> Any:
     return yaml.safe_load(text)["verhuur"]
+
+
+def test_site_assets_carry_the_version() -> None:
+    """Cloudflare lets browsers keep css/js for hours: a new version needs a new url."""
+    root = Path(__file__).parent.parent / "custom_components" / "gastpagina"
+    version = json.loads((root / "manifest.json").read_text())["version"]
+    for page in (root / "site").glob("*.html"):
+        refs = re.findall(r'(?:href|src)="((?:css|js)/site\.(?:css|js)[^"]*)"', page.read_text())
+        assert refs, page.name
+        assert all(ref.endswith(f"?v={version}") for ref in refs), (page.name, refs)
