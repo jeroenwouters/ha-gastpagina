@@ -569,6 +569,77 @@ class Website:
             else [TARIFF_FLEXIBLE],
             "inchecken": self.settings.check_in.strftime("%H:%M"),
             "uitchecken": self.settings.check_out.strftime("%H:%M"),
+            **self._calendar(config, ranges, first, end),
+        }
+
+    def _calendar(
+        self,
+        config: RentalConfig,
+        ranges: list[tuple[date, date]],
+        first: date,
+        end: date,
+    ) -> dict[str, Any]:
+        """Per day from `first` to `end`: is the night free, can a stay start, which rules.
+
+        The site draws its calendar from this, so it never needs the season logic:
+        `aankomst[i]` is "" when a stay can start that day, else why not (bezet,
+        te_laat, aankomstdag, te_kort: no allowed stay fits before the next busy
+        night). `regel[i]` points into `regels`, the rules for a stay starting then;
+        a departure is valid when it keeps to them and every night between is free.
+        """
+        now = dt_util.now()
+        today = now.date()
+        tz = dt_util.get_default_time_zone()
+        lead = timedelta(hours=config.lead_hours)
+        count = (end - first).days
+        free = [True] * count
+        for a, b in ranges:
+            for i in range(max(0, (a - first).days), min(count, (b - first).days)):
+                free[i] = False
+        # Days from i to the next busy night (or the horizon).
+        run = [0] * (count + 1)
+        for i in range(count - 1, -1, -1):
+            run[i] = run[i + 1] + 1 if free[i] else 0
+        rules: list[dict[str, Any]] = []
+        index: dict[tuple[Any, ...], int] = {}
+        reasons: list[str] = []
+        rule_of: list[int] = []
+        for i in range(count):
+            day = first + timedelta(days=i)
+            minimum = config.min_nights_for(day, today)
+            departs = config.departure_days_for(day, today)
+            arrives = config.arrival_days_for(day, today)
+            key = (minimum, arrives, departs)
+            if key not in index:
+                index[key] = len(rules)
+                rules.append(
+                    {
+                        "min_nachten": minimum,
+                        "aankomstdagen": day_names(arrives),
+                        "vertrekdagen": day_names(departs),
+                    }
+                )
+            rule_of.append(index[key])
+            if not free[i]:
+                reasons.append("bezet")
+            elif datetime.combine(day, self.settings.check_in, tz) - now < lead:
+                reasons.append("te_laat")
+            elif arrives is not None and day.weekday() not in arrives:
+                reasons.append("aankomstdag")
+            elif not any(
+                departs is None or (day + timedelta(days=n)).weekday() in departs
+                for n in range(minimum, min(run[i], MAX_STAY_NIGHTS) + 1)
+            ):
+                reasons.append("te_kort")
+            else:
+                reasons.append("")
+        return {
+            "dagen": {
+                "nacht_vrij": "".join("1" if f else "0" for f in free),
+                "aankomst": reasons,
+                "regel": rule_of,
+            },
+            "regels": rules,
         }
 
     def price(self, arrival: date, departure: date, guests: int) -> dict[str, Any]:

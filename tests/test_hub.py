@@ -821,6 +821,57 @@ async def test_saturday_to_saturday_in_summer(harness: Harness) -> None:
     assert (status, body["error"]) == (400, "aankomstdag")
 
 
+@SITE
+async def test_availability_calendar_per_day(harness: Harness) -> None:
+    body = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    days = body["dagen"]
+    assert body["van"] == "2026-11-04"
+    assert days["nacht_vrij"][:5] == "00011"  # 4-6 Nov busy
+    assert days["aankomst"][:4] == ["bezet", "bezet", "bezet", ""]
+    assert len(days["aankomst"]) == len(days["nacht_vrij"]) == len(days["regel"])
+    assert body["regels"][days["regel"][3]] == {
+        "min_nachten": 2,
+        "aankomstdagen": None,
+        "vertrekdagen": None,
+    }
+
+
+@SUMMER
+async def test_availability_calendar_knows_the_season(harness: Harness) -> None:
+    await harness.client.post(
+        "/api/gastpagina/aanvraag",
+        json={**REQUEST, "aankomst": "2027-07-24", "vertrek": "2027-07-31"},
+    )
+    body = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    days, first = body["dagen"], date.fromisoformat(body["van"])
+
+    def day(iso: str) -> tuple[str, str, dict[str, Any]]:
+        i = (date.fromisoformat(iso) - first).days
+        return days["nacht_vrij"][i], days["aankomst"][i], body["regels"][days["regel"][i]]
+
+    week = {"min_nachten": 7, "aankomstdagen": ["za"], "vertrekdagen": ["za"]}
+    assert day("2027-07-17") == ("1", "", week)  # Saturday
+    assert day("2027-07-19") == ("1", "aankomstdag", week)  # Monday
+    assert day("2027-07-24")[:2] == ("0", "bezet")  # the option blocks its nights
+    # The day before the season: two nights, any weekday.
+    assert day("2027-07-09")[1:] == (
+        "",
+        {"min_nachten": 2, "aankomstdagen": None, "vertrekdagen": None},
+    )
+    assert day("2027-07-31")[1] == ""  # right after the option, a free week follows
+
+
+@SITE
+async def test_availability_calendar_lead_time_and_gaps(harness: Harness) -> None:
+    await harness.client.post(
+        "/api/gastpagina/aanvraag",
+        json={**REQUEST, "aankomst": "2026-11-09", "vertrek": "2026-11-12"},
+    )
+    body = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    aankomst = body["dagen"]["aankomst"]
+    assert aankomst[3:8] == ["", "te_kort", "bezet", "bezet", "bezet"]  # 8th: one night left
+
+
 def test_season_with_year_only_that_year() -> None:
     config, problems = parse_rental(yaml_rental(SUMMER_YAML))
     assert problems == []

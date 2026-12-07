@@ -391,7 +391,7 @@ per kanaal `binary_sensor.gastpagina_feed_<kanaal>_ok` en `sensor.gastpagina_fee
 
 | Methode | Pad | |
 |---|---|---|
-| GET | `/api/gastpagina/beschikbaarheid?van=&tot=` | bezette nachten (alleen datums) en de regels |
+| GET | `/api/gastpagina/beschikbaarheid?van=&tot=` | bezette nachten (alleen datums), de regels en per dag `dagen` (nacht vrij, kan je aankomen of waarom niet, welke `regels`) voor de kalender |
 | GET | `/api/gastpagina/prijs?aankomst=&vertrek=&personen=` | indicatieve prijs (met `tarieven` als niet-annuleerbaar aan staat) |
 | POST | `/api/gastpagina/aanvraag` | `naam, email, telefoon, personen, aankomst, vertrek, bericht, tarief` → `201` / `409 bezet` / `400` / `429` |
 
