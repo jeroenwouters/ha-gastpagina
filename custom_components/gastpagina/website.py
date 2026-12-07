@@ -158,6 +158,43 @@ class RentalConfig:
     week_discount_pct: float = 0.0
     non_refundable: NonRefundable | None = None
     origins: frozenset[str] = frozenset()
+    # Periods sold on the own site first: platform blocks (not reservations) don't count.
+    own_sale: tuple[tuple[date, date], ...] = ()
+
+    def busy(self, all_stays: list[occupancy.Stay]) -> list[tuple[date, date]]:
+        """Merged ranges of nights the website can't sell.
+
+        Like occupancy.busy, except that a platform block (e.g. Airbnb "not
+        available") leaves out its nights in an `eigen_verkoop` period: there the
+        owner closed the platform on purpose to sell on the own site first.
+        Reservations, options and the owner's own blocks always count.
+        """
+        ranges: list[tuple[date, date]] = []
+        for stay in all_stays:
+            if not stay.blocks:
+                continue
+            parts = [(stay.first, stay.end)]
+            if stay.is_feed_block:
+                for open_first, open_last in self.own_sale:
+                    open_end = open_last + timedelta(days=1)
+                    parts = [
+                        piece
+                        for a, b in parts
+                        for piece in ((a, min(b, open_first)), (max(a, open_end), b))
+                        if piece[0] < piece[1]
+                    ]
+            ranges.extend(parts)
+        merged: list[tuple[date, date]] = []
+        for first, end in sorted(ranges):
+            if merged and first <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((first, end))
+        return merged
+
+    def is_free(self, all_stays: list[occupancy.Stay], first: date, end: date) -> bool:
+        """No night of [first, end) is busy for the website."""
+        return not any(a < end and first < b for a, b in self.busy(all_stays))
 
     def season(self, day: date) -> Season | None:
         """The first season that covers the day."""
@@ -345,6 +382,15 @@ _PRICES = vol.Schema(
         vol.Optional("niet_annuleerbaar"): _NON_REFUNDABLE,
     }
 )
+
+
+def _check_period(period: dict[str, Any]) -> tuple[date, date]:
+    if period["van"] > period["tot"]:
+        raise vol.Invalid("tot ligt vóór van")
+    return period["van"], period["tot"]
+
+
+_PERIOD = vol.All({vol.Required("van"): _full_date, vol.Required("tot"): _full_date}, _check_period)
 _ORIGIN = r"^https://[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?/?$"
 
 _RENTAL = vol.Schema(
@@ -362,6 +408,8 @@ _RENTAL = vol.Schema(
         vol.Optional("prijzen", default=dict): _PRICES,
         # Websites elders (bv. https://hetzeemonster.be) die deze API mogen aanspreken.
         vol.Optional("websites", default=list): [vol.All(str, vol.Lower, vol.Match(_ORIGIN))],
+        # Eerst via de eigen site verkopen: Airbnb-/Booking-blokkades tellen hier niet.
+        vol.Optional("eigen_verkoop", default=list): [_PERIOD],
     }
 )
 
@@ -416,6 +464,7 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             week_discount_pct=prices["weekkorting_pct"],
             non_refundable=non_refundable,
             origins=frozenset(o.rstrip("/") for o in data["websites"]),
+            own_sale=tuple(data["eigen_verkoop"]),
         ),
         [],
     )
@@ -551,7 +600,7 @@ class Website:
         end = min(end or horizon, horizon)
         ranges = [
             (max(a, first), min(b, end))
-            for a, b in occupancy.busy(await self._stays())
+            for a, b in config.busy(await self._stays())
             if b > first and a < end
         ]
         return {
@@ -711,7 +760,7 @@ class Website:
                 >= OPEN_REQUESTS_PER_EMAIL
             ):
                 raise RequestError("te_veel_aanvragen", 429)
-            if not occupancy.is_free(all_stays, arrival, departure):
+            if not self.config.is_free(all_stays, arrival, departure):
                 raise RequestError("bezet", 409)
             description = _quoted(body["bericht"])
             description = md.write(

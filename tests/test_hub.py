@@ -872,6 +872,63 @@ async def test_availability_calendar_lead_time_and_gaps(harness: Harness) -> Non
     assert aankomst[3:8] == ["", "te_kort", "bezet", "bezet", "bezet"]  # 8th: one night left
 
 
+OWN_SALE_YAML = (
+    RENTAL_YAML
+    + """
+  eigen_verkoop:
+    - { van: "2027-03-01", tot: "2027-03-31" }
+"""
+)
+
+
+@pytest.mark.parametrize("devices_yaml", [DEVICES_YAML + OWN_SALE_YAML])
+async def test_own_sale_ignores_platform_blocks(harness: Harness) -> None:
+    def add(uid: str, first: int, last: int, desc: str, month: int = 3) -> None:
+        harness.calendar.add(
+            uid=uid,
+            summary=uid,
+            start=datetime(2027, month, first, 16, 0, tzinfo=TZ),
+            end=datetime(2027, month, last, 11, 0, tzinfo=TZ),
+            description=desc,
+            code=None,
+        )
+
+    block = "bron: airbnb\nsoort: blokkade\ncode: geen"
+    add("airbnb dicht", 1, 28, block, month=2)  # a block from February into April
+    harness.calendar.add(
+        uid="airbnb lang",
+        summary="Airbnb - geblokkeerd",
+        start=datetime(2027, 2, 20, 16, 0, tzinfo=TZ),
+        end=datetime(2027, 4, 10, 11, 0, tzinfo=TZ),
+        description=block,
+        code=None,
+    )
+    add("Airbnb - 1234", 12, 14, "bron: airbnb\ncode: ZAND-1234-DEUR")  # a real guest
+    add("Niet boekbaar", 20, 22, "Geblokkeerd door de eigenaar.\ncode: geen")
+    body = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    bezet = [r for r in body["bezet"] if r[0] >= "2027-02"]
+    assert bezet == [
+        ["2027-02-01", "2027-03-01"],  # before the period the block counts
+        ["2027-03-12", "2027-03-14"],
+        ["2027-03-20", "2027-03-22"],
+        ["2027-04-01", "2027-04-10"],
+    ]
+    status, _ = await ask(harness, aankomst="2027-03-05", vertrek="2027-03-08")
+    assert status == 201
+    status, body = await ask(
+        harness, aankomst="2027-03-30", vertrek="2027-04-02", email="b@example.be"
+    )
+    assert (status, body["error"]) == (409, "bezet")
+
+
+def test_own_sale_period_checked() -> None:
+    config, problems = parse_rental({"eigen_verkoop": [{"van": "2027-03-01", "tot": "2027-11-12"}]})
+    assert problems == []
+    assert config.own_sale == ((date(2027, 3, 1), date(2027, 11, 12)),)
+    _, problems = parse_rental({"eigen_verkoop": [{"van": "2027-11-12", "tot": "2027-03-01"}]})
+    assert [p.issue_id for p in problems] == ["rental_invalid"]
+
+
 def test_season_with_year_only_that_year() -> None:
     config, problems = parse_rental(yaml_rental(SUMMER_YAML))
     assert problems == []

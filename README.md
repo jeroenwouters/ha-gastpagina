@@ -387,6 +387,22 @@ afspraak; de titel wordt *Boeking (website)*.
 Nieuwe entiteiten: `sensor.gastpagina_volgende_boeking`, `sensor.gastpagina_openstaande_aanvragen`,
 per kanaal `binary_sensor.gastpagina_feed_<kanaal>_ok` en `sensor.gastpagina_feed_<kanaal>_laatste_sync`.
 
+### Eerst via de eigen site verkopen
+
+Wil je een periode eerst alleen via de eigen site verkopen, zet ze dan op Airbnb dicht
+(niet beschikbaar) en zet ze hier:
+
+```yaml
+verhuur:
+  eigen_verkoop:
+    - { van: "2027-03-01", tot: "2027-11-12" }   # laatste nacht inbegrepen
+```
+
+In die periode tellen blokkades uit de Airbnb- en Booking-feed (`soort: blokkade`) niet mee
+op de website: de kalender toont ze als vrij en aanvragen gaan door. Echte reservaties, opties
+en je eigen blokkades blijven bezet. Een aanvraag van de site gaat via de feed meteen naar de
+kanalen, dus wanneer je Airbnb later openzet, zijn die nachten daar al dicht.
+
 ### Website-API
 
 | Methode | Pad | |
