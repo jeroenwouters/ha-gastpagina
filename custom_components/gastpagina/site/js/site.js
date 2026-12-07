@@ -197,6 +197,11 @@
     return DAYS[WD[d.getUTCDay()]] + " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()];
   }
 
+  function shortDay(s) {
+    var d = new Date(iso2utc(s));
+    return WD[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()].slice(0, 3);
+  }
+
   function calendar(data) {
     var days = data.dagen, first = data.van, count = days.nacht_vrij.length;
     var start = null, end = null, view = first.slice(0, 7);
@@ -208,8 +213,9 @@
       '<div class="zm-cal-months" data-cal="months"></div>' +
       '<div class="zm-cal-legend" aria-hidden="true"><span><i class="lg-free"></i>Vrij</span><span><i class="lg-busy"></i>Bezet</span>' +
       '<span><i class="lg-no"></i>Geen aankomst die dag</span><span><i class="lg-sel"></i>Jouw verblijf</span></div>' +
-      '<div class="zm-cal-foot"><button type="button" class="zm-cal-link" data-cal="first" hidden></button>' +
-      '<button type="button" class="zm-cal-link" data-cal="clear" hidden>Data wissen</button></div>';
+      '<div class="zm-cal-foot"><button type="button" class="zm-cal-link" data-cal="first" hidden></button></div>' +
+      '<div class="zm-cal-sel" data-cal="sel" hidden><span data-cal="seltext"></span>' +
+      '<button type="button" class="zm-cal-clear" data-cal="clear">✕ Data wissen</button></div>';
     var grid = form.querySelector(".zm-form-grid");
     grid.parentNode.insertBefore(box, grid);
     [form.elements.aankomst, form.elements.vertrek].forEach(function (input) {
@@ -254,7 +260,12 @@
       }
     }
     function links() {
-      box.querySelector('[data-cal="clear"]').hidden = !start;
+      box.querySelector('[data-cal="sel"]').hidden = !start;
+      if (start) {
+        box.querySelector('[data-cal="seltext"]').textContent = end
+          ? "Jouw verblijf: " + shortDay(start) + " – " + shortDay(end)
+          : "Aankomst: " + shortDay(start) + ", kies je vertrek";
+      }
       var jump = box.querySelector('[data-cal="first"]');
       var visible = firstFree && firstFree.slice(0, 7) >= view && firstFree.slice(0, 7) <= monthAdd(view, perView() - 1);
       jump.hidden = !firstFree || !!start || visible;

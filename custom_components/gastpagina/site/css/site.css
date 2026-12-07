@@ -137,7 +137,8 @@ textarea.zm-input{padding:12px 14px;min-height:96px;resize:vertical}
 .zm-cal-nav{pointer-events:auto;width:40px;height:40px;border:1.5px solid rgba(47,61,73,.45);border-radius:999px;background:#FFFFFF;color:#2F3D49;font:600 22px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
 .zm-cal-nav:hover:not([disabled]){border-color:#2F3D49}
 .zm-cal-nav[disabled]{opacity:.3;cursor:default}
-.zm-cal-months{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:24px}
+.zm-cal-months{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:24px;align-items:start}
+.zm-cal-grid{align-content:start}
 .zm-cal-title{margin:0 0 12px;text-align:center;font-family:"Fraunces",Georgia,serif;font-size:20px;font-weight:700;line-height:34px;text-transform:capitalize}
 .zm-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .zm-cal-wd{text-align:center;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5E6A73;padding-bottom:4px}
@@ -161,3 +162,7 @@ textarea.zm-input{padding:12px 14px;min-height:96px;resize:vertical}
 .zm-cal-foot [hidden]{display:none}
 .zm-cal-link{padding:0;border:0;background:none;color:#2F3D49;font:600 15px "Instrument Sans",system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .zm-cal-link:hover{color:#A6503A}
+.zm-cal-sel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 12px 10px 16px;border-radius:12px;background:#F4C9BB;font-size:15px;font-weight:600;color:#1E2A34}
+.zm-cal-sel[hidden]{display:none}
+.zm-cal-clear{min-height:36px;padding:0 14px;border:1.5px solid #2F3D49;border-radius:999px;background:#FFFFFF;color:#2F3D49;font:600 14px "Instrument Sans",system-ui,sans-serif;cursor:pointer}
+.zm-cal-clear:hover{background:#2F3D49;color:#FFFFFF}
