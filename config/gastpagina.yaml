@@ -76,6 +76,7 @@ verhuur:
   max_personen: 4
   termijn_uren: 24          # zo lang vóór aankomst kan je nog aanvragen
   maanden_vooruit: 18
+  # websites: [https://hetzeemonster.be, https://www.hetzeemonster.be]   # site op eigen domein
   # aankomstdagen: [vr, za, ma]   # optioneel
   prijzen:                  # indicatief op de website; Airbnb/Booking stel je daar zelf in
     # Airbnb-prijzen min de servicekosten voor hosts (15,5% + btw = 18,755%), op hele euro's

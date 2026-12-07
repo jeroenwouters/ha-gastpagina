@@ -96,7 +96,10 @@
   }
 
   /* --- Booking request --- */
-  var API = "/api/gastpagina/";
+  /* Same server by default; a copy of the site on its own domain names its Home
+     Assistant in <meta name="gastpagina-api" content="https://home.example.be">. */
+  var apiMeta = document.querySelector('meta[name="gastpagina-api"]');
+  var API = (apiMeta ? apiMeta.content.replace(/\/+$/, "") : "") + "/api/gastpagina/";
   var form = document.getElementById("aanvraag");
   if (!form) { spots(); return; }
   var info = null, priced = false, sending = false;
@@ -220,7 +223,8 @@
     };
     fetch(API + "aanvraag", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      // text/plain keeps this a simple request: no CORS preflight when the site is elsewhere.
+      headers: { "Content-Type": "text/plain;charset=UTF-8", Accept: "application/json" },
       body: JSON.stringify(body)
     })
       .then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })

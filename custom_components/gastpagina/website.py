@@ -85,6 +85,7 @@ class RentalConfig:
     included_guests: int = 0
     extra_guest: float = 0.0
     week_discount_pct: float = 0.0
+    origins: frozenset[str] = frozenset()
 
     def season(self, day: date) -> Season | None:
         """The first season that covers the day."""
@@ -154,6 +155,8 @@ _PRICES = vol.Schema(
         ),
     }
 )
+_ORIGIN = r"^https://[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?/?$"
+
 _RENTAL = vol.Schema(
     {
         vol.Optional("min_nachten", default=2): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
@@ -166,6 +169,8 @@ _RENTAL = vol.Schema(
         ),
         vol.Optional("aankomstdagen"): [vol.In(WEEKDAYS)],
         vol.Optional("prijzen", default=dict): _PRICES,
+        # Websites elders (bv. https://hetzeemonster.be) die deze API mogen aanspreken.
+        vol.Optional("websites", default=list): [vol.All(str, vol.Lower, vol.Match(_ORIGIN))],
     }
 )
 
@@ -201,6 +206,7 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             included_guests=prices["inbegrepen_gasten"],
             extra_guest=prices["extra_gast_pn"],
             week_discount_pct=prices["weekkorting_pct"],
+            origins=frozenset(o.rstrip("/") for o in data["websites"]),
         ),
         [],
     )

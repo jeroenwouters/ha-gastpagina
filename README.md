@@ -254,8 +254,34 @@ Er wordt niets automatisch verwijderd.
    niet in de repo.
 3. Voeg de sectie `verhuur:` toe aan `gastpagina.yaml` (zie `config/gastpagina.yaml`) en roep
    `gastpagina.reload` aan.
-4. De site staat op `https://<nabu-casa>/verhuur/`. Een eigen domein stuur je daarheen door
-   (de hoofdpagina van HA blijft de login).
+4. De site staat op `https://<nabu-casa>/verhuur/`.
+
+#### De site op een eigen domein (bv. `hetzeemonster.be`)
+
+HA blijft op zijn eigen (sub)domein, bv. `home.hetzeemonster.be` via Nabu Casa. Een kopie van de
+site draait als statische site op het hoofddomein en praat met de API van HA:
+
+1. Zet de site in `gastpagina.yaml` op de lijst en roep `gastpagina.reload` aan:
+
+   ```yaml
+   verhuur:
+     websites: [https://hetzeemonster.be, https://www.hetzeemonster.be]
+   ```
+
+   Alleen die adressen krijgen een `Access-Control-Allow-Origin`; nooit met cookies of login.
+   Zet ze **niet** ook in `http: cors_allowed_origins` van HA.
+2. Bouw de kopie (haalt de foto's van `/verhuur/img/` op HA):
+
+   ```sh
+   python scripts/build_site.py --api https://home.hetzeemonster.be \
+       --domain hetzeemonster.be --out ../hetzeemonster-site
+   ```
+
+   Dat zet `<meta name="gastpagina-api">` en een Content-Security-Policy in elke pagina en
+   schrijft `CNAME` voor GitHub Pages.
+3. Publiceer de map (GitHub Pages, Netlify, gewone webhosting) en wijs het domein ernaar.
+
+Bouw opnieuw na elke wijziging aan de site of de foto's. `/verhuur/` op HA blijft werken.
 
 Prijzen (`verhuur:` → `prijzen:`) zijn een indicatie op de website; Airbnb en Booking stel je
 daar zelf in. Een nacht kost `standaard`, op vrijdag- en zaterdagnacht verhoogd met
@@ -324,6 +350,9 @@ per kanaal `binary_sensor.gastpagina_feed_<kanaal>_ok` en `sensor.gastpagina_fee
 | GET | `/api/gastpagina/beschikbaarheid?van=&tot=` | bezette nachten (alleen datums) en de regels |
 | GET | `/api/gastpagina/prijs?aankomst=&vertrek=&personen=` | indicatieve prijs |
 | POST | `/api/gastpagina/aanvraag` | `naam, email, telefoon, personen, aankomst, vertrek, bericht` → `201` / `409 bezet` / `400` / `429` |
+
+De body van `aanvraag` is JSON, ook als `Content-Type: text/plain` (zo stuurt de site het, zodat de
+browser geen CORS-preflight doet). Sites onder `verhuur: websites:` krijgen CORS-headers.
 | GET | `/api/gastpagina/ical/<token>/<kanaal>.ics` | uitgaande feed (fout token → `404`) |
 
 ## Testen

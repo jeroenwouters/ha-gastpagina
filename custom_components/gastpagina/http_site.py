@@ -81,13 +81,29 @@ def _date_arg(request: web.Request, name: str) -> date | None:
 
 
 class _WebsiteView(_PublicView):
+    """The website API.
+
+    The site may also live on its own domain (e.g. https://hetzeemonster.be). Origins
+    listed under `verhuur: websites:` get an Access-Control-Allow-Origin header. The
+    site only sends simple requests (GET, and POST with a text/plain body), so the
+    browser never sends a preflight; no credentials are ever allowed.
+    """
+
     def _website(self, request: web.Request) -> GastRuntime | web.Response:
         runtime = _runtime(request)
         if runtime is None:
             return self._reply({"error": "uit"}, HTTPStatus.SERVICE_UNAVAILABLE)
         if not runtime.rental_config.enabled:
-            return self._reply({"error": "geen_verhuur"}, HTTPStatus.NOT_FOUND)
+            return self._reply({"error": "geen_verhuur"}, HTTPStatus.NOT_FOUND, request)
         return runtime
+
+    def _reply(
+        self, body: Any, status: int = HTTPStatus.OK, request: web.Request | None = None
+    ) -> web.Response:
+        response = super()._reply(body, status)
+        if request is not None:
+            _allow_origin(request, response)
+        return response
 
 
 class AvailabilityView(_WebsiteView):
@@ -104,11 +120,15 @@ class AvailabilityView(_WebsiteView):
         try:
             first, end = _date_arg(request, "van"), _date_arg(request, "tot")
         except ValueError:
-            return self._reply({"error": "datum"}, HTTPStatus.BAD_REQUEST)
+            return self._reply({"error": "datum"}, HTTPStatus.BAD_REQUEST, request)
         try:
-            return self._reply(await runtime.website.async_availability(first, end))
+            return self._reply(
+                await runtime.website.async_availability(first, end), HTTPStatus.OK, request
+            )
         except CalendarUnavailable:
-            return self._reply({"error": "niet_beschikbaar"}, HTTPStatus.SERVICE_UNAVAILABLE)
+            return self._reply(
+                {"error": "niet_beschikbaar"}, HTTPStatus.SERVICE_UNAVAILABLE, request
+            )
 
 
 class PriceView(_WebsiteView):
@@ -126,13 +146,15 @@ class PriceView(_WebsiteView):
             arrival, departure = _date_arg(request, "aankomst"), _date_arg(request, "vertrek")
             guests = int(request.query.get("personen", "1"))
         except ValueError:
-            return self._reply({"error": "datum"}, HTTPStatus.BAD_REQUEST)
+            return self._reply({"error": "datum"}, HTTPStatus.BAD_REQUEST, request)
         if arrival is None or departure is None:
-            return self._reply({"error": "datum"}, HTTPStatus.BAD_REQUEST)
+            return self._reply({"error": "datum"}, HTTPStatus.BAD_REQUEST, request)
         try:
-            return self._reply(runtime.website.price(arrival, departure, guests))
+            return self._reply(
+                runtime.website.price(arrival, departure, guests), HTTPStatus.OK, request
+            )
         except RequestError as err:
-            return self._reply({"error": err.error}, err.status)
+            return self._reply({"error": err.error}, err.status, request)
 
 
 class RequestView(_WebsiteView):
@@ -148,18 +170,28 @@ class RequestView(_WebsiteView):
             return runtime
         raw = await request.content.read(_MAX_BODY + 1)
         if len(raw) > _MAX_BODY:
-            return self._reply({"error": "ongeldig"}, HTTPStatus.BAD_REQUEST)
+            return self._reply({"error": "ongeldig"}, HTTPStatus.BAD_REQUEST, request)
         try:
             body = REQUEST_SCHEMA(json.loads(raw))
         except (ValueError, vol.Invalid) as err:
             field = _field(err)
-            return self._reply({"error": "ongeldig", "veld": field}, HTTPStatus.BAD_REQUEST)
+            return self._reply(
+                {"error": "ongeldig", "veld": field}, HTTPStatus.BAD_REQUEST, request
+            )
         try:
             result = await runtime.website.async_request(body, request.remote or "unknown")
         except RequestError as err:
-            return self._reply({"error": err.error}, err.status)
+            return self._reply({"error": err.error}, err.status, request)
         await runtime.async_calendar_changed()
-        return self._reply(result, HTTPStatus.CREATED)
+        return self._reply(result, HTTPStatus.CREATED, request)
+
+
+def _allow_origin(request: web.Request, response: web.Response) -> None:
+    response.headers["Vary"] = "Origin"
+    origin = request.headers.get("Origin")
+    runtime = _runtime(request)
+    if origin and runtime is not None and origin.lower() in runtime.rental_config.origins:
+        response.headers["Access-Control-Allow-Origin"] = origin
 
 
 def _field(err: Exception) -> str | None:

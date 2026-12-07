@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, datetime, timedelta
+import json
 import re
 from typing import Any
 
@@ -406,6 +407,72 @@ async def test_price(harness: Harness) -> None:
     assert (await resp.json())["error"] == "te_kort"  # 7 nights in summer
 
 
+# --- the site on its own domain: CORS for listed websites only -------------------------------
+
+ELSEWHERE = pytest.mark.parametrize(
+    "devices_yaml",
+    [
+        DEVICES_YAML
+        + RENTAL_YAML
+        + "  websites: [https://HetZeemonster.be, https://www.hetzeemonster.be/]\n"
+    ],
+)
+
+
+@ELSEWHERE
+async def test_cors_for_listed_website(harness: Harness) -> None:
+    for origin in ("https://hetzeemonster.be", "https://www.hetzeemonster.be"):
+        resp = await harness.client.get(
+            "/api/gastpagina/beschikbaarheid", headers={"Origin": origin}
+        )
+        assert resp.status == 200
+        assert resp.headers["Access-Control-Allow-Origin"] == origin
+        assert "Access-Control-Allow-Credentials" not in resp.headers
+        assert resp.headers["Vary"] == "Origin"
+    resp = await harness.client.get(
+        "/api/gastpagina/prijs?aankomst=2027-01-08&vertrek=2027-01-11&personen=2",
+        headers={"Origin": "https://hetzeemonster.be"},
+    )
+    assert resp.headers["Access-Control-Allow-Origin"] == "https://hetzeemonster.be"
+
+
+@ELSEWHERE
+async def test_cors_not_for_other_websites(harness: Harness) -> None:
+    for origin in ("https://evil.example", "http://hetzeemonster.be", "null"):
+        resp = await harness.client.get(
+            "/api/gastpagina/beschikbaarheid", headers={"Origin": origin}
+        )
+        assert resp.status == 200
+        assert "Access-Control-Allow-Origin" not in resp.headers
+
+
+@SITE
+async def test_cors_off_without_websites(harness: Harness) -> None:
+    resp = await harness.client.get(
+        "/api/gastpagina/beschikbaarheid", headers={"Origin": "https://hetzeemonster.be"}
+    )
+    assert "Access-Control-Allow-Origin" not in resp.headers
+
+
+@ELSEWHERE
+async def test_request_as_plain_text_from_website(harness: Harness) -> None:
+    """The site posts text/plain, so the browser sends no preflight."""
+    resp = await harness.client.post(
+        "/api/gastpagina/aanvraag",
+        data=json.dumps(REQUEST),
+        headers={"Content-Type": "text/plain;charset=UTF-8", "Origin": "https://hetzeemonster.be"},
+    )
+    assert resp.status == 201, await resp.text()
+    assert resp.headers["Access-Control-Allow-Origin"] == "https://hetzeemonster.be"
+    resp = await harness.client.post(
+        "/api/gastpagina/aanvraag",
+        data=json.dumps({**REQUEST, "email": "fout"}),
+        headers={"Content-Type": "text/plain", "Origin": "https://hetzeemonster.be"},
+    )
+    assert resp.status == 400
+    assert resp.headers["Access-Control-Allow-Origin"] == "https://hetzeemonster.be"
+
+
 # --- 44. two requests for the same nights: one wins ---------------------------------------------
 
 
@@ -653,6 +720,20 @@ def test_weekend_surcharge_invalid() -> None:
     config, problems = parse_rental({"prijzen": {"standaard": 105, "weekendtoeslag_pct": 500}})
     assert not config.enabled
     assert [p.issue_id for p in problems] == ["rental_invalid"]
+
+
+def test_websites_must_be_https_origins() -> None:
+    config, problems = parse_rental({"websites": ["https://hetzeemonster.be/"]})
+    assert problems == []
+    assert config.origins == frozenset({"https://hetzeemonster.be"})
+    for bad in (
+        "http://hetzeemonster.be",
+        "https://hetzeemonster.be/verhuur",
+        "*",
+        "hetzeemonster.be",
+    ):
+        config, problems = parse_rental({"websites": [bad]})
+        assert [p.issue_id for p in problems] == ["rental_invalid"], bad
 
 
 # --- extra guests and the weekly discount ---------------------------------------------------------
