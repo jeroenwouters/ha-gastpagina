@@ -142,7 +142,7 @@ textarea.zm-input{padding:12px 14px;min-height:96px;resize:vertical}
 .zm-cal-title{margin:0 0 12px;text-align:center;font-family:"Fraunces",Georgia,serif;font-size:20px;font-weight:700;line-height:34px;text-transform:capitalize}
 .zm-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .zm-cal-wd{text-align:center;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5E6A73;padding-bottom:4px}
-.zm-day{aspect-ratio:1;min-height:36px;border:1.5px solid transparent;border-radius:10px;font:600 15px "Instrument Sans",system-ui,sans-serif;color:#2F3D49;background:transparent;cursor:pointer;padding:0}
+.zm-day{height:44px;min-width:0;border:1.5px solid transparent;border-radius:10px;font:600 15px "Instrument Sans",system-ui,sans-serif;color:#2F3D49;background:transparent;cursor:pointer;padding:0}
 .zm-day.is-free{background:#FFFFFF;border-color:rgba(47,61,73,.35)}
 .zm-day.is-free:hover{border-color:#2F3D49}
 .zm-day.is-busy{color:#8C969C;text-decoration:line-through;background:repeating-linear-gradient(135deg,#E9E2DA 0 4px,#F3EEE8 4px 8px);cursor:not-allowed}
