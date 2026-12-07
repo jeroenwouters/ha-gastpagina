@@ -159,7 +159,7 @@
     rate = "flexibel";
     priceBox.hidden = true;
     contact.hidden = true;
-    setButton("Beschikbaarheid bekijken");
+    setButton("Reserveren");
     say(msgForm, "");
   }
 
@@ -250,7 +250,7 @@
         say(msgDates, t + ".");
       } else {
         var n = diff(start, end);
-        say(msgDates, nice(start) + " tot " + nice(end) + ", " + n + (n === 1 ? " nacht" : " nachten") + ". Klik op ‘Beschikbaarheid bekijken’ voor de prijs.", "ok");
+        say(msgDates, nice(start) + " tot " + nice(end) + ", " + n + (n === 1 ? " nacht" : " nachten") + ". Even de prijs berekenen…", "ok");
       }
     }
     function links() {
@@ -265,6 +265,7 @@
       form.elements.vertrek.value = end || "";
       reset();
       hint();
+      if (start && end) showPrice(false);
     }
     function monthAdd(ym, n) {
       var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n;
@@ -364,6 +365,7 @@
       reset();
       var a = value("aankomst"), b = value("vertrek");
       if (a && b && !nightsFree(a, b)) say(msgDates, ERRORS.bezet, "fout");
+      else if (a && b && b > a) showPrice(false); // the price follows dates and guests at once
       else say(msgDates, "");
     });
   });
@@ -407,14 +409,19 @@
     return box;
   }
 
-  function showPrice() {
+  /* The price as soon as dates and guests are known; `focus` moves on to the name field. */
+  var asked = 0;
+  function showPrice(focus) {
     var q = "aankomst=" + value("aankomst") + "&vertrek=" + value("vertrek") + "&personen=" + value("personen");
+    var mine = ++asked;
     submit.disabled = true;
     return fetch(API + "prijs?" + q, { headers: { Accept: "application/json" } })
       .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
       .then(function (res) {
+        if (mine !== asked) return; // dates or guests changed meanwhile
         if (!res.ok && res.body.error !== "geen_prijs") { say(msgDates, errorText(res.body), "fout"); return; }
-        say(msgDates, "Vrij. Vul je gegevens in en stuur je aanvraag.", "ok");
+        var n = res.ok ? res.body.nachten : 0;
+        say(msgDates, (n ? n + (n === 1 ? " nacht" : " nachten") + ", vrij. " : "Vrij. ") + "Vul je gegevens in en klik op Reserveren.", "ok");
         priceBox.textContent = "";
         if (res.ok) {
           var p = res.body, dl = document.createElement("dl");
@@ -436,11 +443,10 @@
         }
         contact.hidden = false;
         priced = true;
-        setButton("Aanvraag versturen");
-        form.elements.naam.focus();
+        if (focus) form.elements.naam.focus();
       })
-      .catch(function () { say(msgDates, ERRORS.niet_beschikbaar, "fout"); })
-      .then(function () { submit.disabled = false; });
+      .catch(function () { if (mine === asked) say(msgDates, ERRORS.niet_beschikbaar, "fout"); })
+      .then(function () { if (mine === asked) submit.disabled = false; });
   }
 
   function send() {
@@ -486,7 +492,7 @@
     e.preventDefault();
     if (sending) return;
     if (!checkDates()) return;
-    if (!priced) showPrice(); else send();
+    if (!priced) showPrice(true); else send();
   });
 
   spots();
