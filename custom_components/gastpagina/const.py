@@ -134,5 +134,6 @@ SERVICE_REJECT: Final = "weiger"
 SERVICE_SYNC_NOW: Final = "sync_now"
 SERVICE_ROTATE_FEED_TOKEN: Final = "rotate_feed_token"  # noqa: S105 (a service name)
 SERVICE_FEED_LINKS: Final = "feed_links"
+SERVICE_PAYMENT_QR: Final = "betaal_qr"
 ATTR_CHANNEL: Final = "kanaal"
 ATTR_REASON: Final = "reden"

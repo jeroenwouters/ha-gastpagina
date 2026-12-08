@@ -381,6 +381,19 @@ Voorbeeld: melding met knoppen bij een nieuwe aanvraag (pas `notify.mobile_app_â
 Mails aan de gast (ontvangen, bevestigd met betaalgegevens, geweigerd) stuur je met een
 automatisering op dezelfde events, bv. met `notify.smtp`.
 
+**Betaal-QR-code.** `gastpagina.betaal_qr` (naam, iban, bedrag, mededeling) maakt een
+EPC/SEPA-QR-code die Belgische en andere Europese bank-apps lezen, als PNG in
+`<media>/gastpagina/` (codes ouder dan een week worden opgeruimd). Het antwoord geeft `pad`
+en `cid`; zet in de html-mail `<img src="{{ qr.cid }}">` en geef `images: ["{{ qr.pad }}"]` mee
+aan `notify.smtp`:
+
+```yaml
+- action: gastpagina.betaal_qr
+  data: { naam: "Jan Peeters", iban: "{{ states('input_text.verhuur_iban') }}",
+          bedrag: 381.6, mededeling: "Peeters 04/01/2027" }
+  response_variable: qr
+```
+
 Privacy: e-mail, telefoon en de laatste 4 cijfers verdwijnen 30 dagen na vertrek uit de
 afspraak; de titel wordt *Boeking (website)*.
 

@@ -21,6 +21,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
+from . import paymentqr
 from .const import (
     ATTR_BOOKING,
     ATTR_CHANNEL,
@@ -36,6 +37,7 @@ from .const import (
     SERVICE_FILL_CODES,
     SERVICE_GENERATE_CODE,
     SERVICE_LIST_OWNER_CODES,
+    SERVICE_PAYMENT_QR,
     SERVICE_REJECT,
     SERVICE_RELOAD,
     SERVICE_REMOVE_OWNER_CODE,
@@ -50,6 +52,14 @@ PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+_PAYMENT_QR_SCHEMA = vol.Schema(
+    {
+        vol.Required("naam"): cv.string,
+        vol.Required("iban"): cv.string,
+        vol.Required("bedrag"): vol.Coerce(float),
+        vol.Optional("mededeling", default=""): cv.string,
+    }
+)
 _REVOKE_SCHEMA = vol.Schema(
     {vol.Optional(ATTR_BOOKING): cv.string, vol.Optional(ATTR_OWNER, default=False): cv.boolean}
 )
@@ -127,6 +137,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def links(call: ServiceCall) -> ServiceResponse:
         return {"links": _runtime(hass).feed_links()}
 
+    async def payment_qr(call: ServiceCall) -> ServiceResponse:
+        return await paymentqr.async_make(
+            hass,
+            call.data["naam"],
+            call.data["iban"],
+            call.data["bedrag"],
+            call.data["mededeling"],
+        )
+
     hass.services.async_register(DOMAIN, SERVICE_RELOAD, reload)
     hass.services.async_register(
         DOMAIN,
@@ -157,6 +176,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         (SERVICE_SYNC_NOW, sync_now, None, SupportsResponse.OPTIONAL),
         (SERVICE_ROTATE_FEED_TOKEN, rotate, _ROTATE_SCHEMA, SupportsResponse.OPTIONAL),
         (SERVICE_FEED_LINKS, links, None, SupportsResponse.ONLY),
+        (SERVICE_PAYMENT_QR, payment_qr, _PAYMENT_QR_SCHEMA, SupportsResponse.ONLY),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response

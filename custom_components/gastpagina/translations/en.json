@@ -283,6 +283,28 @@
     "feed_links": {
       "name": "Show calendar links",
       "description": "The links to import into Airbnb and Booking.com."
+    },
+    "betaal_qr": {
+      "name": "Payment QR code",
+      "description": "Makes an EPC/SEPA payment QR code (PNG in the media folder) for a mail to the guest. Returns the path and the cid for notify.smtp.",
+      "fields": {
+        "naam": {
+          "name": "Beneficiary",
+          "description": "Account holder."
+        },
+        "iban": {
+          "name": "IBAN",
+          "description": "Account number of the beneficiary."
+        },
+        "bedrag": {
+          "name": "Amount",
+          "description": "In euro."
+        },
+        "mededeling": {
+          "name": "Message",
+          "description": "Free text, at most 140 characters."
+        }
+      }
     }
   },
   "exceptions": {
@@ -321,6 +343,12 @@
     },
     "unknown_channel": {
       "message": "Unknown channel: {channel}."
+    },
+    "iban_invalid": {
+      "message": "The IBAN is not valid."
+    },
+    "qr_invalid": {
+      "message": "The payment QR code needs a beneficiary and an amount between 0.01 and 999999999.99."
     }
   }
 }
