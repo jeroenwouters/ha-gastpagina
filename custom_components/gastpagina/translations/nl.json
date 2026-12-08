@@ -283,6 +283,28 @@
     "feed_links": {
       "name": "Kalenderlinks tonen",
       "description": "De links om in Airbnb en Booking.com te importeren."
+    },
+    "betaal_qr": {
+      "name": "Betaal-QR-code",
+      "description": "Maakt een EPC/SEPA-betaal-QR-code (PNG in de mediamap) voor een mail aan de gast. Geeft het pad en de cid voor notify.smtp terug.",
+      "fields": {
+        "naam": {
+          "name": "Begunstigde",
+          "description": "Rekeninghouder."
+        },
+        "iban": {
+          "name": "IBAN",
+          "description": "Rekeningnummer van de begunstigde."
+        },
+        "bedrag": {
+          "name": "Bedrag",
+          "description": "In euro."
+        },
+        "mededeling": {
+          "name": "Mededeling",
+          "description": "Vrije tekst, hoogstens 140 tekens."
+        }
+      }
     }
   },
   "exceptions": {
@@ -321,6 +343,12 @@
     },
     "unknown_channel": {
       "message": "Onbekend kanaal: {channel}."
+    },
+    "iban_invalid": {
+      "message": "Het IBAN-nummer klopt niet."
+    },
+    "qr_invalid": {
+      "message": "De betaal-QR-code heeft een begunstigde en een bedrag tussen 0,01 en 999999999,99 nodig."
     }
   }
 }

@@ -66,3 +66,28 @@ rotate_feed_token:
       selector:
         text:
 feed_links:
+betaal_qr:
+  fields:
+    naam:
+      required: true
+      example: "Jan Peeters"
+      selector:
+        text:
+    iban:
+      required: true
+      example: "BE71 0961 2345 6769"
+      selector:
+        text:
+    bedrag:
+      required: true
+      example: 123.45
+      selector:
+        number:
+          min: 0.01
+          max: 100000
+          step: 0.01
+          mode: box
+    mededeling:
+      example: "Peeters 03/04/2027"
+      selector:
+        text:
