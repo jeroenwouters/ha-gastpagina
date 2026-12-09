@@ -584,6 +584,46 @@ async def test_reject_in_the_calendar(harness: Harness) -> None:
 
 
 @SITE
+async def test_owner_card_overview(harness: Harness, hass_ws_client: Any) -> None:
+    await ask(harness)
+    await harness.tick(timedelta(seconds=61))
+    ws = await hass_ws_client(harness.hass)
+    await ws.send_json({"id": 1, "type": "gastpagina/overzicht"})
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    (request,) = msg["result"]["aanvragen"]
+    assert request["naam"] == "An Peeters"
+    assert request["email"] == "an@example.be"
+    assert request["nachten"] == 3
+    assert request["bericht"] == "Hallo!\ncode: GEHACKT-1234-CODE"
+    assert request["vervalt"]
+    assert msg["result"]["verblijven"]  # the booking from the fixture
+
+    await harness.hass.services.async_call(
+        DOMAIN, "bevestig", {"booking": request["uid"]}, blocking=True
+    )
+    await ws.send_json({"id": 2, "type": "gastpagina/overzicht"})
+    msg = await ws.receive_json()
+    assert msg["result"]["aanvragen"] == []
+    assert "An Peeters" in [s["naam"] for s in msg["result"]["verblijven"]]
+
+    resp = await harness.client.get("/gastpagina_static/gastpagina-card.js")
+    assert resp.status == 200
+    assert "gastpagina/overzicht" in await resp.text()
+
+
+@SITE
+async def test_owner_card_needs_admin(
+    harness: Harness, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    ws = await hass_ws_client(harness.hass, hass_read_only_access_token)
+    await ws.send_json({"id": 1, "type": "gastpagina/overzicht"})
+    msg = await ws.receive_json()
+    assert not msg["success"]
+    assert msg["error"]["code"] == "unauthorized"
+
+
+@SITE
 async def test_option_expires(harness: Harness) -> None:
     expired = async_capture_events(harness.hass, EVENT_REQUEST_EXPIRED)
     await ask(harness)
