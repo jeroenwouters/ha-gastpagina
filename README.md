@@ -329,7 +329,9 @@ niet_annuleerbaar: { korting_pct: 7, vroegboek: { korting_pct: 10, tot: "2027-02
 ```
 
 De prijs-API geeft dan `tarieven.flexibel` en `tarieven.niet_annuleerbaar` (totaal, korting,
-`vroegboek`). Een aanvraag stuurt `tarief: flexibel|niet_annuleerbaar` mee (standaard flexibel);
+`vroegboek`). Vanaf 6 weken voor aankomst is er maar één tarief: het volledige bedrag
+is meteen verschuldigd, dus geen keuze en geen korting (`volledig_vooraf: true`, een aanvraag wordt
+altijd *flexibel*). Een aanvraag stuurt `tarief: flexibel|niet_annuleerbaar` mee (standaard flexibel);
 het tarief en het bedrag komen als `tarief:` en `bedrag:` in de afspraak en in de events. Zonder
 deze sectie blijft alles zoals voorheen. Annuleringen en betalingen regel je zelf; de
 integratie bewaart alleen de keuze.

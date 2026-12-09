@@ -995,13 +995,26 @@ NON_REFUNDABLE = {
 def test_non_refundable(today: date, pct: float, early: bool, total: float) -> None:
     config, problems = parse_rental({"prijzen": NON_REFUNDABLE})
     assert problems == []
-    price = config.quote(date(2027, 3, 1), date(2027, 3, 3), 3, today)
+    price = config.quote(date(2027, 5, 3), date(2027, 5, 5), 3, today)
     assert price["totaal"] == 274
+    assert "volledig_vooraf" not in price
     rates = price["tarieven"]
     assert rates["flexibel"] == {"totaal": 274, "voorschot_pct": 30}
     assert rates["niet_annuleerbaar"]["korting_pct"] == pct
     assert rates["niet_annuleerbaar"]["vroegboek"] is early
     assert rates["niet_annuleerbaar"]["totaal"] == round(total, 2)
+
+
+@pytest.mark.parametrize(
+    ("today", "choice"), [(date(2027, 3, 22), True), (date(2027, 3, 23), False)]
+)
+def test_one_rate_within_six_weeks(today: date, choice: bool) -> None:
+    """From 6 weeks before arrival everything is due at once: no choice, no discount."""
+    config, _ = parse_rental({"prijzen": NON_REFUNDABLE})
+    price = config.quote(date(2027, 5, 3), date(2027, 5, 5), 3, today)
+    assert price["totaal"] == 274
+    assert ("tarieven" in price) is choice
+    assert price.get("volledig_vooraf", False) is not choice
 
 
 def test_non_refundable_without_early_booking() -> None:
@@ -1164,3 +1177,14 @@ def test_site_assets_carry_the_version() -> None:
         refs = re.findall(r'(?:href|src)="((?:css|js)/site\.(?:css|js)[^"]*)"', page.read_text())
         assert refs, page.name
         assert all(ref.endswith(f"?v={version}") for ref in refs), (page.name, refs)
+
+
+@pytest.mark.parametrize("devices_yaml", [DEVICES_YAML + RENTAL_YAML + RATES_YAML])
+async def test_request_within_six_weeks_is_flexible(harness: Harness) -> None:
+    """A late guest who still sends the discounted rate gets the one rate there is."""
+    status, body = await ask(
+        harness, tarief="niet_annuleerbaar", aankomst="2026-12-02", vertrek="2026-12-05"
+    )
+    assert status == 201, body
+    assert body["tarief"] == "flexibel"
+    assert body["bedrag"] == body["prijs"]["totaal"]
