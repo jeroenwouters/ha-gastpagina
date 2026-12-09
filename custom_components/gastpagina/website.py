@@ -809,7 +809,9 @@ class Website:
             f"{body['naam']}, {body['personen']} personen, {arrival:%d-%m-%Y} tot "
             f"{departure:%d-%m-%Y}, tarief {_TARIFF_LABEL[tariff]}"
             + (f" (€ {_amount(amount)})" if amount is not None else "")
-            + ". Bevestig of weiger met gastpagina.bevestig of gastpagina.weiger.",
+            + ". Bevestigen of weigeren: open de afspraak in de kalender Gasten en zet in de "
+            "beschrijving `status: bevestigd` of `status: geweigerd` (binnen een minuut verwerkt), "
+            "of gebruik de acties gastpagina.bevestig / gastpagina.weiger.",
             title="Nieuwe aanvraag via de website",
             notification_id=f"{DOMAIN}_request_{arrival:%Y%m%d}_{email[:20]}",
         )
@@ -847,20 +849,63 @@ class Website:
         """The owner accepts: the option becomes a booking (the code follows)."""
         async with self.io.lock:
             stay = await self._find_option(query)
-            await self.io.update(
-                stay.event,
-                description=md.write(stay.event.description, {md.STATUS: md.STATUS_CONFIRMED}),
-            )
-        data = self._public(stay)
-        self.hass.bus.async_fire(EVENT_REQUEST_CONFIRMED, data)
-        persistent_notification.async_dismiss(self.hass, self._notification_id(stay))
-        return data
+            await self._write_confirmed(stay)
+        return self._confirmed(stay)
 
     async def async_reject(self, query: str, reason: str | None = None) -> dict[str, Any]:
         """The owner declines: the option goes, the nights are free again."""
         async with self.io.lock:
             stay = await self._find_option(query)
             await self.io.delete(stay.event)
+        return self._rejected(stay, reason)
+
+    async def async_calendar_decisions(self) -> int:
+        """Handle requests the owner decided on in the calendar itself; returns how many.
+
+        In the event's description `status: optie` becomes `status: bevestigd` (or ja, ok)
+        or `status: geweigerd` (or nee); an optional `reden:` line goes to the guest.
+        """
+        now = dt_util.utcnow()
+        confirmed: list[occupancy.Stay] = []
+        rejected: list[occupancy.Stay] = []
+        async with self.io.lock:
+            for stay in await self._stays():
+                decision = md.decision(stay.meta)
+                if decision == md.DECISION_REJECT:
+                    await self.io.delete(stay.event)
+                    rejected.append(stay)
+                elif decision == md.DECISION_CONFIRM:
+                    requested = dt_util.parse_datetime(stay.meta.get(md.REQUESTED, ""))
+                    window = self.settings.option_lifetime + timedelta(days=1)
+                    if requested is None or now - requested > window:
+                        continue  # confirmed long ago, before bevestigd_op existed
+                    await self._write_confirmed(stay)
+                    confirmed.append(stay)
+        for stay in confirmed:
+            self._confirmed(stay)
+        for stay in rejected:
+            self._rejected(stay, stay.meta.get(md.REASON))
+        return len(confirmed) + len(rejected)
+
+    async def _write_confirmed(self, stay: occupancy.Stay) -> None:
+        await self.io.update(
+            stay.event,
+            description=md.write(
+                stay.event.description,
+                {
+                    md.STATUS: md.STATUS_CONFIRMED,
+                    md.CONFIRMED_AT: dt_util.utcnow().isoformat(timespec="seconds"),
+                },
+            ),
+        )
+
+    def _confirmed(self, stay: occupancy.Stay) -> dict[str, Any]:
+        data = self._public(stay)
+        self.hass.bus.async_fire(EVENT_REQUEST_CONFIRMED, data)
+        persistent_notification.async_dismiss(self.hass, self._notification_id(stay))
+        return data
+
+    def _rejected(self, stay: occupancy.Stay, reason: str | None) -> dict[str, Any]:
         data = {**self._public(stay), "reden": reason or ""}
         self.hass.bus.async_fire(EVENT_REQUEST_REJECTED, data)
         persistent_notification.async_dismiss(self.hass, self._notification_id(stay))

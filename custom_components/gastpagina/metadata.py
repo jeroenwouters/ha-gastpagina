@@ -26,6 +26,8 @@ REQUESTED: Final = "aangevraagd"
 BLOCKS: Final = "blokkeert"
 TARIFF: Final = "tarief"  # website request: flexibel or niet_annuleerbaar
 AMOUNT: Final = "bedrag"  # website request: indicative total of that rate
+CONFIRMED_AT: Final = "bevestigd_op"  # website request: when the hub handled the confirmation
+REASON: Final = "reden"  # website request: the owner's reason for declining (optional)
 
 KEYS: Final = (
     SOURCE,
@@ -41,6 +43,8 @@ KEYS: Final = (
     BLOCKS,
     TARIFF,
     AMOUNT,
+    CONFIRMED_AT,
+    REASON,
 )
 # Personal data, removed some weeks after the stay.
 PERSONAL: Final = (PHONE4, EMAIL, PHONE, RESERVATION)
@@ -99,9 +103,32 @@ def _clean(value: str | None) -> str:
     return " ".join((value or "").split())[:200]
 
 
+# Words the owner may type after `status:` in the calendar to decide on a request.
+CONFIRM_WORDS: Final = frozenset({STATUS_CONFIRMED, "bevestig", "bevestigen", "ja", "ok"})
+REJECT_WORDS: Final = frozenset({"geweigerd", "weiger", "weigeren", "nee"})
+DECISION_CONFIRM: Final = "bevestig"
+DECISION_REJECT: Final = "weiger"
+
+
+def decision(meta: Mapping[str, str]) -> str | None:
+    """The owner's decision on a website request, typed in the calendar and not yet handled.
+
+    Only requests (they carry `aangevraagd:`) count. A confirmation is handled once
+    `bevestigd_op:` is there; a refusal is handled by removing the event.
+    """
+    if REQUESTED not in meta:
+        return None
+    status = meta.get(STATUS, "").strip().casefold()
+    if status in REJECT_WORDS:
+        return DECISION_REJECT
+    if status in CONFIRM_WORDS and CONFIRMED_AT not in meta:
+        return DECISION_CONFIRM
+    return None
+
+
 def is_option(meta: Mapping[str, str]) -> bool:
-    """A website request that the owner has not confirmed yet."""
-    return meta.get(STATUS, "").casefold() == STATUS_OPTION
+    """A website request that the owner has not confirmed yet (a refusal not yet handled too)."""
+    return meta.get(STATUS, "").casefold() == STATUS_OPTION or decision(meta) == DECISION_REJECT
 
 
 def blocks(meta: Mapping[str, str]) -> bool:
