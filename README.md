@@ -319,7 +319,7 @@ van het seizoen. Zo vul je de weken die nog vrij zijn met midweek of weekend:
 **Flexibel of niet-annuleerbaar.** Met `prijzen: niet_annuleerbaar:` kiest de gast tussen twee
 tarieven:
 
-- *flexibel*: de gewone prijs, 30 % voorschot, gratis annuleren tot 6 weken vooraf;
+- *flexibel*: de gewone prijs, 30 % voorschot (nooit terugbetaald); wie ten laatste 6 weken vooraf annuleert, betaalt het saldo niet;
 - *niet-annuleerbaar*: `korting_pct` af van nachten, extra gasten en schoonmaak (niet van de
   toeristenbelasting), volledig bedrag bij boeking, geen terugbetaling. Wie boekt tot en met
   `vroegboek: tot` krijgt `vroegboek: korting_pct` in de plaats.

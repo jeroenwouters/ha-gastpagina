@@ -126,7 +126,7 @@
   var FIELDS = { naam: "Vul je naam in.", email: "Kijk je e-mailadres na.", telefoon: "Kijk je telefoonnummer na." };
   var DAYS = { ma: "maandag", di: "dinsdag", wo: "woensdag", "do": "donderdag", vr: "vrijdag", za: "zaterdag", zo: "zondag" };
   var RATES = {
-    flexibel: { name: "Flexibel", text: "30 % voorschot. Gratis annuleren tot 6 weken voor aankomst." },
+    flexibel: { name: "Flexibel", text: "30 % voorschot, dat je niet terugkrijgt. Annuleer je ten laatste 6 weken voor aankomst, dan betaal je het saldo niet." },
     niet_annuleerbaar: { name: "Niet-annuleerbaar", text: "Je betaalt het volledige bedrag bij de boeking. Annuleer je, dan krijg je niets terug." }
   };
   var rate = "flexibel";
