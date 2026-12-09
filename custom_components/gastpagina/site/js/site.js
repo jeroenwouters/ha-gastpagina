@@ -126,8 +126,8 @@
   var FIELDS = { naam: "Vul je naam in.", email: "Kijk je e-mailadres na.", telefoon: "Kijk je telefoonnummer na." };
   var DAYS = { ma: "maandag", di: "dinsdag", wo: "woensdag", "do": "donderdag", vr: "vrijdag", za: "zaterdag", zo: "zondag" };
   var RATES = {
-    flexibel: { name: "Flexibel", text: "30 % voorschot, dat je niet terugkrijgt. Annuleer je ten laatste 6 weken voor aankomst, dan betaal je het saldo niet." },
-    niet_annuleerbaar: { name: "Niet-annuleerbaar", text: "Je betaalt het volledige bedrag bij de boeking. Annuleer je, dan krijg je niets terug." }
+    flexibel: { name: "Flexibel", text: "Je betaalt 30 % voorschot. Plannen gewijzigd? Tot 6 weken voor aankomst annuleer je zonder extra kosten, alleen het voorschot houden we dan." },
+    niet_annuleerbaar: { name: "Niet-annuleerbaar", text: "Je betaalt alles in één keer bij de boeking, aan de laagste prijs. Annuleren of verzetten kan bij dit tarief niet." }
   };
   var rate = "flexibel";
 
@@ -454,7 +454,7 @@
           if (p.volledig_vooraf) {
             var note = document.createElement("p");
             note.style.cssText = "margin:12px 0 0;font-size:14px;line-height:1.45;color:#3B4954";
-            note.textContent = "Je komt binnen 6 weken: je betaalt het volledige bedrag na onze bevestiging. Annuleer je daarna, dan krijg je niets terug.";
+            note.textContent = "Je komt al binnen 6 weken, dus je betaalt het volledige bedrag na onze bevestiging. Annuleren kan dan helaas niet meer kosteloos.";
             priceBox.appendChild(note);
           }
           priceBox.hidden = false;
