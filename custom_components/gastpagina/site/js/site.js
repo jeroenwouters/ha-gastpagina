@@ -450,6 +450,13 @@
           dt.className = dd.className = "zm-total"; dl.appendChild(dt); dl.appendChild(dd);
           priceBox.appendChild(dl);
           if (p.tarieven) priceBox.appendChild(rateChoice(p.tarieven));
+          else rate = "flexibel";
+          if (p.volledig_vooraf) {
+            var note = document.createElement("p");
+            note.style.cssText = "margin:12px 0 0;font-size:14px;line-height:1.45;color:#3B4954";
+            note.textContent = "Je komt binnen 6 weken: je betaalt het volledige bedrag na onze bevestiging. Annuleer je daarna, dan krijg je niets terug.";
+            priceBox.appendChild(note);
+          }
           priceBox.hidden = false;
         }
         contact.hidden = false;

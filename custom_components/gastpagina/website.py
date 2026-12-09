@@ -131,6 +131,7 @@ class NonRefundable:
 TARIFF_FLEXIBLE: Final = "flexibel"
 TARIFF_NON_REFUNDABLE: Final = "niet_annuleerbaar"
 DEPOSIT_PCT: Final = 30  # flexible rate: deposit at booking
+BALANCE_DAYS: Final = 42  # the balance is due 6 weeks before arrival; later, everything at once
 
 
 _WEEKEND_NIGHTS: Final = frozenset({4, 5})  # Friday and Saturday nights
@@ -236,7 +237,8 @@ class RentalConfig:
     def quote(self, arrival: date, departure: date, guests: int, today: date) -> dict[str, Any]:
         """Indicative price; raises RequestError("geen_prijs") when a night has none.
 
-        `totaal` is the flexible rate. With a non-refundable rate configured,
+        `totaal` is the flexible rate. Within BALANCE_DAYS of arrival there is one
+        rate only (`volledig_vooraf`). Otherwise, with a non-refundable rate configured,
         `tarieven` holds both; its discount covers the nights, the extra guests
         and the cleaning, never the tourist tax.
         """
@@ -261,7 +263,11 @@ class RentalConfig:
             "totaal": total,
             "indicatief": True,
         }
-        if (rate := self.non_refundable) is not None:
+        if (arrival - today).days < BALANCE_DAYS:
+            # Within 6 weeks the whole amount is due at once and cancelling costs it all:
+            # flexible and non-refundable are the same thing, so there is no choice.
+            result["volledig_vooraf"] = True
+        elif (rate := self.non_refundable) is not None:
             pct, early = rate.discount_pct(today)
             off = round((lodging + extra - discount + self.cleaning) * pct / 100, 2)
             result["tarieven"] = {
@@ -744,6 +750,8 @@ class Website:
             price = self.price(arrival, departure, body["personen"])
         except RequestError:
             price = None
+        if price and price.get("volledig_vooraf"):
+            tariff = TARIFF_FLEXIBLE  # one rate within 6 weeks: no discount, all due at once
         amount = RentalConfig.tariff_total(price, tariff) if price else None
         tz = dt_util.get_default_time_zone()
         start = datetime.combine(arrival, self.settings.check_in, tz)
