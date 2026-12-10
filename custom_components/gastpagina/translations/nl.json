@@ -324,6 +324,52 @@
           "description": "Vrije tekst, hoogstens 140 tekens."
         }
       }
+    },
+    "betaald": {
+      "name": "Betaling ontvangen",
+      "description": "Duidt een betaling van een boeking via de website aan.",
+      "fields": {
+        "booking": {
+          "name": "Boeking",
+          "description": "Titel of uid van de afspraak."
+        },
+        "deel": {
+          "name": "Deel",
+          "description": "voorschot of volledig; leeg: wat nu verschuldigd is."
+        }
+      }
+    },
+    "verleng_termijn": {
+      "name": "Betaaltermijn verlengen",
+      "description": "Geeft de gast meer tijd voor de betaling die nu verschuldigd is.",
+      "fields": {
+        "booking": {
+          "name": "Boeking",
+          "description": "Titel of uid van de afspraak."
+        },
+        "dagen": {
+          "name": "Dagen",
+          "description": "Zoveel dagen extra, vanaf vandaag of de oude termijn."
+        }
+      }
+    },
+    "annuleer": {
+      "name": "Boeking annuleren",
+      "description": "Verwijdert een boeking (niet van Airbnb of Booking); de gast krijgt een mail via het event.",
+      "fields": {
+        "booking": {
+          "name": "Boeking",
+          "description": "Titel of uid van de afspraak."
+        },
+        "oorzaak": {
+          "name": "Oorzaak",
+          "description": "eigenaar: wij annuleren, alles terug; niet_betaald: niet op tijd betaald."
+        },
+        "reden": {
+          "name": "Reden",
+          "description": "Gaat mee in het event, voor de mail aan de gast."
+        }
+      }
     }
   },
   "exceptions": {
@@ -368,6 +414,9 @@
     },
     "qr_invalid": {
       "message": "De betaal-QR-code heeft een begunstigde en een bedrag tussen 0,01 en 999999999,99 nodig."
+    },
+    "nothing_due": {
+      "message": "Voor “{booking}” is niets meer te betalen."
     }
   }
 }

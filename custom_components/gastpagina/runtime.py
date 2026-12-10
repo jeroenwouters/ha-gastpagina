@@ -67,6 +67,7 @@ from .controller import Controller
 from .devices import DeviceConfig, Problem, parse_config
 from .hub import ChannelHub, HubSettings
 from .owners import OwnerCodes
+from .payments import Payments
 from .prijzen import PriceStore, merge
 from .ratelimit import LoginLimiter
 from .sessions import Session, SessionManager
@@ -142,6 +143,7 @@ class GastRuntime:
         self.prices = PriceStore(hass)
         # The file's `verhuur:` section as read, before saved prices replace its block.
         self.yaml_rental: Any = None
+        self.payments = Payments(hass, self.io)
         self.website = Website(
             hass,
             self.io,
@@ -256,6 +258,8 @@ class GastRuntime:
             expired = 0
         if expired:
             await self.async_calendar_changed()
+        with contextlib.suppress(CalendarUnavailable):
+            await self.payments.async_remind()
         self._start_sync()
         await self._cleanup()
         self.prune_sessions()
@@ -319,6 +323,24 @@ class GastRuntime:
     async def async_reject(self, query: str, reason: str | None) -> dict[str, Any]:
         """Decline an option."""
         data = await self.website.async_reject(query, reason)
+        await self.async_calendar_changed()
+        return data
+
+    async def async_mark_paid(self, query: str, part: str | None) -> dict[str, Any]:
+        """The owner received a payment."""
+        data = await self.payments.async_mark_paid(query, part)
+        await self.async_calendar_changed()
+        return data
+
+    async def async_extend_deadline(self, query: str, days: int) -> dict[str, Any]:
+        """More time for the payment that is due."""
+        data = await self.payments.async_extend(query, days)
+        await self.async_calendar_changed()
+        return data
+
+    async def async_cancel(self, query: str, cause: str, reason: str | None) -> dict[str, Any]:
+        """The owner cancels a booking."""
+        data = await self.payments.async_cancel(query, cause, reason)
         await self.async_calendar_changed()
         return data
 
