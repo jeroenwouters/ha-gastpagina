@@ -345,6 +345,15 @@ geblokkeerd in de feeds, maar er komt nog geen code. Je beslist met:
 - `gastpagina.bevestig` (booking: titel, bv. *An Peeters (website)*) → `status: bevestigd`,
   de code volgt, event `gastpagina_aanvraag_bevestigd`.
 - `gastpagina.weiger` (+ optionele `reden`) → afspraak weg, event `gastpagina_aanvraag_geweigerd`.
+- In de kalender zelf (handig als je de melding mist): open de afspraak in **Gasten**, pas in de
+  beschrijving `status: optie` aan naar `status: bevestigd` (of `ja`, `ok`) of
+  `status: geweigerd` (of `nee`), eventueel met een regel `reden: …` voor de gast. Binnen een
+  minuut doet de integratie hetzelfde als de acties hierboven (zelfde events en mails); een
+  bevestiging krijgt `bevestigd_op:` erbij.
+- Met de dashboardkaart **Gastpagina: aanvragen en verblijven** (`type: custom:gastpagina-card`,
+  zit in de kaartkiezer zodra de integratie geladen is, alleen voor beheerders): elke aanvraag met
+  knoppen Bevestigen en Weigeren (met optionele reden), plus de komende verblijven. Opties:
+  `titel` (standaard *Verhuur*) en `verblijven: false` om die lijst te verbergen.
 - Niets doen → na 48 u vervalt de optie (event `gastpagina_aanvraag_vervallen`).
 
 Voorbeeld: melding met knoppen bij een nieuwe aanvraag (pas `notify.mobile_app_…` aan):

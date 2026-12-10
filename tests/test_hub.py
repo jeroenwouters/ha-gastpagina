@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
@@ -32,6 +33,7 @@ from custom_components.gastpagina.const import (
     EVENT_REQUEST,
     EVENT_REQUEST_CONFIRMED,
     EVENT_REQUEST_EXPIRED,
+    EVENT_REQUEST_REJECTED,
     SITE_DIR,
 )
 from custom_components.gastpagina.website import parse_rental
@@ -531,6 +533,94 @@ async def test_request_reject_frees_the_nights(harness: Harness) -> None:
     assert options(harness) == []
     status, _body = await ask(harness, email="ander@example.be")
     assert status == 201
+
+
+def edit_status(harness: Harness, status: str, extra: str = "") -> None:
+    """The owner edits the request in HA's calendar: `status: optie` becomes something else."""
+    (option,) = options(harness)
+    index = harness.calendar.events.index(option)
+    description = option.description.replace("status: optie", f"status: {status}") + extra
+    harness.calendar.events[index] = dataclasses.replace(option, description=description)
+
+
+@SITE
+async def test_confirm_in_the_calendar(harness: Harness) -> None:
+    confirmed = async_capture_events(harness.hass, EVENT_REQUEST_CONFIRMED)
+    await ask(harness)
+    edit_status(harness, "Bevestigd")
+    await harness.tick(timedelta(seconds=61))
+    (booking,) = [e for e in harness.calendar.events if e.summary == "An Peeters (website)"]
+    meta = md.read(booking.description)
+    assert meta["status"] == "bevestigd"
+    assert "bevestigd_op" in meta
+    assert re.search(r"^code: \S+", booking.description, re.MULTILINE)
+    assert len(confirmed) == 1
+    assert confirmed[0].data["email"] == "an@example.be"
+    await harness.tick(timedelta(seconds=61))
+    assert len(confirmed) == 1  # handled once
+
+
+@SITE
+async def test_service_confirm_is_not_handled_twice(harness: Harness) -> None:
+    confirmed = async_capture_events(harness.hass, EVENT_REQUEST_CONFIRMED)
+    await ask(harness)
+    await harness.hass.services.async_call(
+        DOMAIN, "bevestig", {"booking": "An Peeters (website)"}, blocking=True
+    )
+    await harness.tick(timedelta(seconds=61))
+    assert len(confirmed) == 1
+
+
+@SITE
+async def test_reject_in_the_calendar(harness: Harness) -> None:
+    rejected = async_capture_events(harness.hass, EVENT_REQUEST_REJECTED)
+    await ask(harness)
+    edit_status(harness, "nee", "\nreden: al volgeboekt")
+    await harness.tick(timedelta(seconds=61))
+    assert [e for e in harness.calendar.events if e.summary == "An Peeters (website)"] == []
+    assert rejected[0].data["reden"] == "al volgeboekt"
+    status, _body = await ask(harness, email="ander@example.be")
+    assert status == 201
+
+
+@SITE
+async def test_owner_card_overview(harness: Harness, hass_ws_client: Any) -> None:
+    await ask(harness)
+    await harness.tick(timedelta(seconds=61))
+    ws = await hass_ws_client(harness.hass)
+    await ws.send_json({"id": 1, "type": "gastpagina/overzicht"})
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    (request,) = msg["result"]["aanvragen"]
+    assert request["naam"] == "An Peeters"
+    assert request["email"] == "an@example.be"
+    assert request["nachten"] == 3
+    assert request["bericht"] == "Hallo!\ncode: GEHACKT-1234-CODE"
+    assert request["vervalt"]
+    assert msg["result"]["verblijven"]  # the booking from the fixture
+
+    await harness.hass.services.async_call(
+        DOMAIN, "bevestig", {"booking": request["uid"]}, blocking=True
+    )
+    await ws.send_json({"id": 2, "type": "gastpagina/overzicht"})
+    msg = await ws.receive_json()
+    assert msg["result"]["aanvragen"] == []
+    assert "An Peeters" in [s["naam"] for s in msg["result"]["verblijven"]]
+
+    resp = await harness.client.get("/gastpagina_static/gastpagina-card.js")
+    assert resp.status == 200
+    assert "gastpagina/overzicht" in await resp.text()
+
+
+@SITE
+async def test_owner_card_needs_admin(
+    harness: Harness, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    ws = await hass_ws_client(harness.hass, hass_read_only_access_token)
+    await ws.send_json({"id": 1, "type": "gastpagina/overzicht"})
+    msg = await ws.receive_json()
+    assert not msg["success"]
+    assert msg["error"]["code"] == "unauthorized"
 
 
 @SITE

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+import contextlib
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -231,6 +232,8 @@ class GastRuntime:
 
     async def async_tick(self, _now: datetime | None = None) -> None:
         """Every minute: reread the calendar, fill in missing codes, drop stale sessions."""
+        with contextlib.suppress(CalendarUnavailable):
+            await self.website.async_calendar_decisions()
         await self.bookings.async_refresh()
         await self.async_fill_codes()
         await self.async_refresh_stays()
