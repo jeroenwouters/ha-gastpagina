@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    DateSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -21,6 +22,7 @@ from homeassistant.helpers.selector import (
 )
 import voluptuous as vol
 
+from . import prijzen
 from .const import (
     CONF_AUTO_CODES,
     CONF_CALENDAR,
@@ -168,21 +170,133 @@ class GastpaginaConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class GastpaginaOptionsFlow(OptionsFlow):
-    """Change calendar or window; the entry reloads."""
+    """Change calendar or window; optionally the prices on a second page. The entry reloads."""
+
+    def __init__(self) -> None:
+        self._data: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Show the current values."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            edit_prices = bool(user_input.pop(EDIT_PRICES, False))
             data, errors = _clean(user_input)
             if not errors:
+                if edit_prices:
+                    self._data = data
+                    return await self.async_step_prijzen()
                 return self.async_create_entry(data=data)
         current = user_input or {**self.config_entry.data, **self.config_entry.options}
         runtime = getattr(self.config_entry, "runtime_data", None)
         names = runtime.owners.names() if runtime is not None else []
+        schema = _schema(current).extend(
+            {vol.Optional(EDIT_PRICES, default=False): BooleanSelector()}
+        )
         return self.async_show_form(
             step_id="init",
-            data_schema=_schema(current),
+            data_schema=schema,
             errors=errors,
             description_placeholders={"owners": ", ".join(names) or "geen"},
         )
+
+    async def async_step_prijzen(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The basic prices; seasons stay as they are (edit them on the Prijzen page)."""
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        shown = prijzen.current(runtime) if runtime is not None else {"prijzen": {}}
+        errors: dict[str, str] = {}
+        placeholders = {"seizoenen": str(len(shown["prijzen"].get("seizoenen") or []))}
+        if user_input is not None:
+            prices, show_breakdown = _prices_from_form(shown["prijzen"], user_input)
+            if (reason := prijzen.check(prices, show_breakdown)) is None and runtime is not None:
+                await runtime.prices.async_save(prices, show_breakdown)
+                return self.async_create_entry(data=self._data)
+            errors["base"] = "invalid_prices"
+            placeholders["reden"] = reason or "Gastpagina is niet geladen"
+        return self.async_show_form(
+            step_id="prijzen",
+            data_schema=_prices_schema(
+                shown["prijzen"], shown.get(prijzen.SHOW_BREAKDOWN, True), user_input
+            ),
+            errors=errors,
+            description_placeholders={"reden": "", **placeholders},
+        )
+
+
+EDIT_PRICES: Final = "prijzen_aanpassen"
+# Form field -> key in `prijzen:`; whole euros and percentages.
+_PRICE_FIELDS: Final = (
+    ("standaard", 0, 10000, "€"),
+    ("weekendtoeslag_pct", 0, 200, "%"),
+    ("schoonmaak", 0, 10000, "€"),
+    ("extra_gast_pn", 0, 1000, "€"),
+    ("inbegrepen_gasten", 1, 30, None),
+    ("weekkorting_pct", 0, 90, "%"),
+    ("toeristenbelasting_pp_pn", 0, 100, "€"),
+)
+_NR_PCT: Final = "niet_annuleerbaar_pct"
+_EARLY_PCT: Final = "vroegboek_pct"
+_EARLY_UNTIL: Final = "vroegboek_tot"
+_PRICE_DEFAULTS: Final = {"inbegrepen_gasten": 2}
+
+
+def _money(minimum: int, maximum: int, unit: str | None) -> NumberSelector:
+    config = NumberSelectorConfig(
+        min=minimum, max=maximum, step=0.01 if unit == "€" else 1, mode=NumberSelectorMode.BOX
+    )
+    if unit is not None:
+        config["unit_of_measurement"] = unit
+    return NumberSelector(config)
+
+
+def _prices_schema(
+    prices: dict[str, Any], show_breakdown: bool, user_input: dict[str, Any] | None
+) -> vol.Schema:
+    values = dict(user_input or {})
+    rate = prices.get("niet_annuleerbaar") or {}
+    early = rate.get("vroegboek") or {}
+    fields: dict[Any, Any] = {}
+    for key, low, high, unit in _PRICE_FIELDS:
+        value = values.get(key, prices.get(key, _PRICE_DEFAULTS.get(key)))
+        marker = (
+            vol.Optional(key, description={"suggested_value": value})
+            if key == "standaard"
+            else vol.Required(key, default=value or 0)
+        )
+        fields[marker] = _money(low, high, unit)
+    fields[vol.Required(_NR_PCT, default=values.get(_NR_PCT, rate.get("korting_pct", 0)))] = _money(
+        0, 90, "%"
+    )
+    early_pct = values.get(_EARLY_PCT, early.get("korting_pct", 0))
+    fields[vol.Required(_EARLY_PCT, default=early_pct)] = _money(0, 90, "%")
+    early_until = values.get(_EARLY_UNTIL, early.get("tot"))
+    fields[vol.Optional(_EARLY_UNTIL, description={"suggested_value": early_until})] = (
+        DateSelector()
+    )
+    fields[
+        vol.Required(
+            prijzen.SHOW_BREAKDOWN, default=values.get(prijzen.SHOW_BREAKDOWN, show_breakdown)
+        )
+    ] = BooleanSelector()
+    return vol.Schema(fields)
+
+
+def _prices_from_form(
+    old: dict[str, Any], user_input: dict[str, Any]
+) -> tuple[dict[str, Any], bool]:
+    """The new `prijzen:` block: the form's numbers, the seasons as they were."""
+    prices = {k: v for k, v in old.items() if k not in {f[0] for f in _PRICE_FIELDS}}
+    for key, *_ in _PRICE_FIELDS:
+        value = user_input.get(key)
+        if value is None or value == "":
+            continue
+        prices[key] = int(value) if key == "inbegrepen_gasten" else float(value)
+    prices.pop("niet_annuleerbaar", None)
+    if pct := float(user_input.get(_NR_PCT) or 0):
+        rate: dict[str, Any] = {"korting_pct": pct}
+        early_pct = float(user_input.get(_EARLY_PCT) or 0)
+        if early_pct and user_input.get(_EARLY_UNTIL):
+            rate["vroegboek"] = {"korting_pct": early_pct, "tot": str(user_input[_EARLY_UNTIL])}
+        prices["niet_annuleerbaar"] = rate
+    return prices, bool(user_input.get(prijzen.SHOW_BREAKDOWN, True))

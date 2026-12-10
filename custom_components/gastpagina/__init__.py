@@ -21,7 +21,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
-from . import overview, paymentqr
+from . import overview, paymentqr, prijzen
 from .const import (
     ATTR_BOOKING,
     ATTR_CHANNEL,
@@ -209,6 +209,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GastConfigEntry) -> bool
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_register_views(hass)
     await overview.async_register(hass)
+    await prijzen.async_register(hass)
     return True
 
 

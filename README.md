@@ -283,6 +283,21 @@ site draait als statische site op het hoofddomein en praat met de API van HA:
 
 Bouw opnieuw na elke wijziging aan de site of de foto's. `/verhuur/` op HA blijft werken.
 
+**Prijzen instellen in Home Assistant.** Zonder YAML kan het ook:
+
+- *Prijzen* in de zijbalk (alleen voor beheerders): basisprijzen en seizoenen. Per seizoen een
+  naam (alleen voor jou), van/tot, prijs per nacht, minimum nachten, aankomst- en vertrekdagen
+  en de regels voor kort vooraf. Met ↑/↓ zet je de volgorde (het eerste passende seizoen telt).
+  Onderaan rekent een voorbeeld uit wat de gast betaalt, ook vóór je opslaat.
+- *Instellingen → Apparaten & diensten → Gastpagina → Configureren*, vink *Prijzen aanpassen*
+  aan: de basisprijzen op een tweede pagina; de seizoenen blijven ongewijzigd.
+
+Opgeslagen prijzen staan in `.storage/gastpagina.prijzen` en vervangen het `prijzen:`-blok en
+`toon_opsplitsing` uit `gastpagina.yaml`; de rest van `verhuur:` (minimum nachten, websites, …)
+blijft uit het bestand komen. Ze gelden meteen, zonder herstart. Ook zonder `verhuur:` in het
+bestand zet opslaan de website-API aan. *Terug naar gastpagina.yaml* op de pagina wist ze weer.
+Websocket: `gastpagina/prijzen`, `/opslaan`, `/wissen` en `/voorbeeld`.
+
 Prijzen (`verhuur:` → `prijzen:`) zijn een indicatie op de website; Airbnb en Booking stel je
 daar zelf in. Een nacht kost `standaard`, op vrijdag- en zaterdagnacht verhoogd met
 `weekendtoeslag_pct` (afgerond op hele euro's, zoals Airbnb). Een seizoen met `per_nacht` gaat

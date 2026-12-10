@@ -67,6 +67,7 @@ from .controller import Controller
 from .devices import DeviceConfig, Problem, parse_config
 from .hub import ChannelHub, HubSettings
 from .owners import OwnerCodes
+from .prijzen import PriceStore, merge
 from .ratelimit import LoginLimiter
 from .sessions import Session, SessionManager
 from .website import RentalConfig, Website, WebsiteSettings, parse_rental
@@ -138,6 +139,9 @@ class GastRuntime:
         )
         self.rental_config = RentalConfig()
         self._rental_problems: list[Problem] = []
+        self.prices = PriceStore(hass)
+        # The file's `verhuur:` section as read, before saved prices replace its block.
+        self.yaml_rental: Any = None
         self.website = Website(
             hass,
             self.io,
@@ -165,8 +169,14 @@ class GastRuntime:
     # --- device file -----------------------------------------------------
 
     async def async_reload_config(self) -> None:
-        """(Re)read gastpagina.yaml; a broken file keeps the previous devices."""
+        """(Re)read gastpagina.yaml; a broken file keeps the previous devices.
+
+        Prices saved in Home Assistant (the Prijzen page) replace the file's.
+        """
         path = Path(self.hass.config.path(CONFIG_FILE))
+        stored = await self.prices.async_load()
+        section: Any = None
+        readable = True
         try:
             raw = await self.hass.async_add_executor_job(_read_file, path)
         except FileNotFoundError:
@@ -174,13 +184,16 @@ class GastRuntime:
                 problems=[Problem("config_missing", "config_missing", {"path": str(path)})]
             )
         except HomeAssistantError as err:
+            readable = False
             config = DeviceConfig(
                 problems=[Problem("config_invalid", "config_invalid", {"error": str(err)[:200]})]
             )
         else:
             config = parse_config(raw)
             section = raw.get("verhuur") if isinstance(raw, dict) else None
-            self.rental_config, self._rental_problems = parse_rental(section)
+        if readable:
+            self.yaml_rental = section
+            self.rental_config, self._rental_problems = parse_rental(merge(section, stored))
 
         file_broken = any(
             p.issue_id in ("config_invalid", "config_missing") for p in config.problems

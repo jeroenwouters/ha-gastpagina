@@ -50,14 +50,33 @@
           "check_in": "Check-in from",
           "check_out": "Check-out until",
           "sync_minutes": "Read the calendars every (minutes)",
-          "option_hours": "Website request expires after (hours)"
+          "option_hours": "Website request expires after (hours)",
+          "prijzen_aanpassen": "Edit prices (next page)"
         },
         "description": "Owner codes: {owners}. Manage them with the actions gastpagina.add_owner_code, remove_owner_code and list_owner_codes (Developer tools → Actions); the codes themselves can never be read back."
+      },
+      "prijzen": {
+        "title": "Prices",
+        "description": "Amounts incl. VAT: guests see an all-in price. The {seizoenen} seasons stay as they are; manage them on the Prijzen page in the sidebar. Leave the standard price empty to use season prices only.",
+        "data": {
+          "standaard": "Standard price per night",
+          "weekendtoeslag_pct": "Weekend surcharge Friday and Saturday night",
+          "schoonmaak": "Cleaning per stay (always in full)",
+          "extra_gast_pn": "Per night per extra guest",
+          "inbegrepen_gasten": "Guests included in the price",
+          "weekkorting_pct": "Weekly discount (7 nights or more)",
+          "toeristenbelasting_pp_pn": "Tourist tax per person per night",
+          "niet_annuleerbaar_pct": "Non-refundable discount (0 = flexible only)",
+          "vroegboek_pct": "Early-booking discount, non-refundable",
+          "vroegboek_tot": "Early booking until (inclusive)",
+          "toon_opsplitsing": "Show the breakdown on the website (off = total only)"
+        }
       }
     },
     "error": {
       "invalid_prefix": "Letters and digits only, at most 6.",
-      "invalid_feed": "Paste the full https:// link from Airbnb or Booking.com."
+      "invalid_feed": "Paste the full https:// link from Airbnb or Booking.com.",
+      "invalid_prices": "These prices are not valid: {reden}"
     }
   },
   "entity": {

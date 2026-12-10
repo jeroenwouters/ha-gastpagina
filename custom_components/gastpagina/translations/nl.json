@@ -50,14 +50,33 @@
           "check_in": "Inchecken vanaf",
           "check_out": "Uitchecken tot",
           "sync_minutes": "Kalenders inlezen elke (minuten)",
-          "option_hours": "Aanvraag van de website vervalt na (uren)"
+          "option_hours": "Aanvraag van de website vervalt na (uren)",
+          "prijzen_aanpassen": "Prijzen aanpassen (volgende pagina)"
         },
         "description": "Eigenaarscodes: {owners}. Beheer ze via de acties gastpagina.add_owner_code, remove_owner_code en list_owner_codes (Ontwikkelhulpmiddelen → Acties); de codes zelf zijn nergens op te vragen."
+      },
+      "prijzen": {
+        "title": "Prijzen",
+        "description": "Bedragen incl. btw: wat de gast ziet, is alles inbegrepen. De {seizoenen} seizoenen blijven zoals ze zijn; die beheer je op de pagina Prijzen in de zijbalk. Leeg laten bij standaardprijs = enkel seizoensprijzen.",
+        "data": {
+          "standaard": "Standaardprijs per nacht",
+          "weekendtoeslag_pct": "Weekendtoeslag vrijdag- en zaterdagnacht",
+          "schoonmaak": "Schoonmaak per verblijf (altijd volledig)",
+          "extra_gast_pn": "Per nacht per extra gast",
+          "inbegrepen_gasten": "Gasten inbegrepen in de prijs",
+          "weekkorting_pct": "Weekkorting (vanaf 7 nachten)",
+          "toeristenbelasting_pp_pn": "Toeristenbelasting per persoon per nacht",
+          "niet_annuleerbaar_pct": "Korting niet-annuleerbaar (0 = enkel flexibel)",
+          "vroegboek_pct": "Vroegboekkorting niet-annuleerbaar",
+          "vroegboek_tot": "Vroegboeken tot en met",
+          "toon_opsplitsing": "Opsplitsing tonen op de website (uit = enkel totaalprijs)"
+        }
       }
     },
     "error": {
       "invalid_prefix": "Alleen letters en cijfers, hoogstens 6.",
-      "invalid_feed": "Plak de volledige https://-link uit Airbnb of Booking.com."
+      "invalid_feed": "Plak de volledige https://-link uit Airbnb of Booking.com.",
+      "invalid_prices": "Deze prijzen kloppen niet: {reden}"
     }
   },
   "entity": {

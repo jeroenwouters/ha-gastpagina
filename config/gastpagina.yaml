@@ -84,6 +84,7 @@ verhuur:
   toon_opsplitsing: false   # website toont enkel de totaalprijs, alles inbegrepen
   # aankomstdagen: [vr, za, ma]   # optioneel, voor het hele jaar; een seizoen kan het overschrijven
   # vertrekdagen: [vr, zo, ma]    # idem
+  # Prijzen kan je ook in Home Assistant zelf instellen (zijbalk: Prijzen); die gaan dan voor.
   prijzen:                  # indicatief op de website; Airbnb/Booking stel je daar zelf in
     standaard: 90
     weekendtoeslag_pct: 13    # vrijdag- en zaterdagnacht: 102

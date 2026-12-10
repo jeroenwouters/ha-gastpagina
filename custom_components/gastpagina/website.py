@@ -351,6 +351,8 @@ _SEASON = vol.All(
         {
             vol.Required("van"): _checked_month_day,
             vol.Required("tot"): _checked_month_day,
+            # Only a label for the owner (Kerst, Pinksteren); guests never see it.
+            vol.Optional("naam"): vol.All(str, vol.Length(max=60)),
             vol.Optional("per_nacht"): _MONEY,
             vol.Optional("min_nachten"): _MIN_NIGHTS,
             # Overrule the global days for stays that start in this season.
