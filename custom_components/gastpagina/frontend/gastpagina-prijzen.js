@@ -57,6 +57,12 @@ function clean(obj) {
   return obj;
 }
 
+/* One colour per season, the same in the calendar and in the list. */
+function seasonColor(i, alpha = 0.22) {
+  if (i === null || i === undefined) return "transparent";
+  return `hsla(${(i * 47 + 200) % 360}, 70%, 55%, ${alpha})`;
+}
+
 function isoIn(days) {
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -82,7 +88,12 @@ const STYLE = `
                   border: 1px solid var(--divider-color); background: var(--card-background-color);
                   color: var(--primary-text-color); }
   input[type=checkbox] { width: 18px; height: 18px; }
-  .season { border: 1px solid var(--divider-color); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .season { border: 1px solid var(--divider-color); border-left-width: 8px; border-radius: 10px; padding: 10px;
+             margin-bottom: 10px; scroll-margin: 80px; transition: box-shadow .3s; }
+  .flash { box-shadow: 0 0 0 3px var(--primary-color); }
+  .legend span { cursor: pointer; }
+  .legend span:hover { text-decoration: underline; }
+  #basics { scroll-margin: 80px; transition: box-shadow .3s; }
   .srow { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr .7fr auto; gap: 8px; align-items: end; }
   .srow label.f { font-size: .8em; }
   details { margin-top: 8px; font-size: .9em; }
@@ -272,14 +283,14 @@ class GastpaginaPrijzen extends HTMLElement {
     box.textContent = "";
     box.append(h("h2", {}, "Kalender: prijs per nacht"),
       h("p", { class: "sub" }, "Wat één nacht kost die dag begint, met weekendtoeslag, zonder schoonmaak of extra gasten. ",
-        "Gearceerd = al bezet. Klik op een dag om die als aankomst in het voorbeeld te zetten. Volgt je wijzigingen, ook vóór je opslaat."));
+        "Gearceerd = al bezet. Klik op een dag of op een seizoen in de legende om naar de instellingen van die periode te gaan. Dubbelklik op een dag om die als aankomst in het voorbeeld te zetten. Volgt je wijzigingen, ook vóór je opslaat."));
     if (this._calendarError) { box.append(h("div", { class: "msg err" }, this._calendarError)); return; }
     const cal = this._calendar;
     if (!cal) return;
-    const color = (i) => (i === null || i === undefined ? "transparent" : `hsla(${(i * 47 + 200) % 360}, 70%, 55%, .22)`);
+    const color = (i) => seasonColor(i);
     box.append(h("div", { class: "legend" },
-      h("span", {}, h("i", { class: "sw" }), "standaardprijs"),
-      cal.seizoenen.map((name, i) => h("span", {}, h("i", { class: "sw", style: `background:${color(i)}` }), name))));
+      h("span", { onclick: () => this._goTo(null) }, h("i", { class: "sw" }), "standaardprijs"),
+      cal.seizoenen.map((name, i) => h("span", { onclick: () => this._goTo(i) }, h("i", { class: "sw", style: `background:${color(i)}` }), name))));
     const months = h("div", { class: "months" });
     const fmtMonth = new Intl.DateTimeFormat("nl-BE", { month: "long", year: "numeric" });
     let grid = null;
@@ -296,10 +307,25 @@ class GastpaginaPrijzen extends HTMLElement {
         class: cls.filter(Boolean).join(" "),
         style: `background-color:${color(day.s)}`,
         title: `${day.d}: ${day.p === null ? "geen prijs" : euro(day.p)} · ${season} · min. ${day.m} nachten${day.b ? " · bezet" : ""}`,
-        onclick: () => this._pickArrival(day.d),
+        onclick: () => this._goTo(day.s),
+        ondblclick: () => this._pickArrival(day.d),
       }, h("div", { class: "n" }, date.getDate()), h("div", { class: "p" }, day.p === null ? "–" : Math.round(day.p))));
     }
     box.append(months);
+  }
+
+  /* Jump to the settings of a season (index), or to the basic prices (null). */
+  _goTo(index) {
+    const root = this.shadowRoot;
+    const target = index === null || index === undefined
+      ? root.querySelector("#basics")
+      : root.querySelector(`.season[data-season="${index}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.classList.add("flash");
+    setTimeout(() => target.classList.remove("flash"), 1600);
+    const field = target.querySelector("input[type=number]");
+    if (field) setTimeout(() => field.focus({ preventScroll: true }), 400);
   }
 
   _pickArrival(iso) {
@@ -362,7 +388,7 @@ class GastpaginaPrijzen extends HTMLElement {
           onchange: (e) => { this._showBreakdown = e.target.checked; this._changed(); } }),
           "verblijf, schoonmaak, … apart"),
         h("small", {}, "Uit = enkel de totaalprijs, alles inbegrepen")));
-    return h("div", { class: "card" }, h("h2", {}, "Basisprijzen"), grid);
+    return h("div", { class: "card", id: "basics" }, h("h2", {}, "Basisprijzen"), grid);
   }
 
   _seasonsCard() {
@@ -401,7 +427,7 @@ class GastpaginaPrijzen extends HTMLElement {
     const move = (to) => { list.splice(i, 1); list.splice(to, 0, season); this._changed(); redraw(); };
     season.kort = season.kort || {};
     const hasRules = season.aankomstdagen || season.vertrekdagen || season.kort_vanaf_dagen !== undefined;
-    return h("div", { class: "season" },
+    return h("div", { class: "season", "data-season": i, style: `border-left-color:${seasonColor(i, 0.9)};background:${seasonColor(i, 0.08)}` },
       h("div", { class: "srow" },
         text("naam", "Naam (enkel voor jou)", "bv. Kerst"),
         text("van", "Van", "MM-DD of JJJJ-MM-DD"),

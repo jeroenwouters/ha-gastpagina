@@ -290,7 +290,8 @@ Bouw opnieuw na elke wijziging aan de site of de foto's. `/verhuur/` op HA blijf
   en de regels voor kort vooraf. Met ↑/↓ zet je de volgorde (het eerste passende seizoen telt).
   Onderaan rekent een voorbeeld uit wat de gast betaalt, ook vóór je opslaat.
   Een kalender toont 12 maanden met de prijs per nacht (met weekendtoeslag, zonder schoonmaak
-  of extra gasten), gekleurd per seizoen; bezette nachten zijn gearceerd.
+  of extra gasten), gekleurd per seizoen zoals in de lijst; bezette nachten zijn gearceerd. Klik
+  op een dag of in de legende om naar dat seizoen te gaan; dubbelklik zet de dag in het voorbeeld.
 - *Instellingen → Apparaten & diensten → Gastpagina → Configureren*, vink *Prijzen aanpassen*
   aan: de basisprijzen op een tweede pagina; de seizoenen blijven ongewijzigd.
 
