@@ -173,6 +173,12 @@
           a.textContent = data.contact_email;
         });
       }
+      if (data.contact_whatsapp) { // the number set in verhuur: contact_whatsapp
+        document.querySelectorAll("[data-whatsapp]").forEach(function (a) {
+          a.href = "https://wa.me/" + data.contact_whatsapp + "?text=" +
+            encodeURIComponent("Hallo, ik heb een vraag over ’t Zeemonster.");
+        });
+      }
       form.elements.aankomst.min = data.van;
       form.elements.vertrek.min = data.van;
       form.elements.aankomst.max = data.tot;

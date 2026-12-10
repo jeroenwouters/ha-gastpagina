@@ -162,6 +162,8 @@ class RentalConfig:
     show_breakdown: bool = True
     # Shown on the site for guests who prefer to e-mail; None = what the HTML says.
     contact_email: str | None = None
+    # WhatsApp number for the chat links on the site, digits only (country code first).
+    contact_whatsapp: str | None = None
     origins: frozenset[str] = frozenset()
     # Periods sold on the own site first: platform blocks (not reservations) don't count.
     own_sale: tuple[tuple[date, date], ...] = ()
@@ -404,6 +406,20 @@ def _check_period(period: dict[str, Any]) -> tuple[date, date]:
 
 
 _PERIOD = vol.All({vol.Required("van"): _full_date, vol.Required("tot"): _full_date}, _check_period)
+
+
+def _whatsapp_number(value: str) -> str:
+    """+32 451 06 50 27 or 0032451065027 -> 32451065027 (what wa.me wants)."""
+    digits = "".join(ch for ch in value if ch.isdigit())
+    if value.strip().startswith("00"):
+        digits = digits[2:]
+    elif not value.strip().startswith("+"):
+        raise vol.Invalid("zet het nummer met landcode, bv. +32 451 06 50 27")
+    if not 8 <= len(digits) <= 15 or any(ch not in "0123456789+ -./()" for ch in value.strip()):
+        raise vol.Invalid("geen geldig WhatsApp-nummer")
+    return digits
+
+
 _ORIGIN = r"^https://[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?/?$"
 
 _RENTAL = vol.Schema(
@@ -423,6 +439,8 @@ _RENTAL = vol.Schema(
         vol.Optional("toon_opsplitsing", default=True): bool,
         # E-mailadres op de website voor wie liever mailt dan het formulier gebruikt.
         vol.Optional("contact_email"): vol.All(str, vol.Strip, vol.Length(max=254), vol.Email()),
+        # WhatsApp-nummer voor de chatknop op de website, met landcode (bv. +32 451 06 50 27).
+        vol.Optional("contact_whatsapp"): vol.All(vol.Coerce(str), _whatsapp_number),
         # Websites elders (bv. https://hetzeemonster.be) die deze API mogen aanspreken.
         vol.Optional("websites", default=list): [vol.All(str, vol.Lower, vol.Match(_ORIGIN))],
         # Eerst via de eigen site verkopen: Airbnb-/Booking-blokkades tellen hier niet.
@@ -482,6 +500,7 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             non_refundable=non_refundable,
             show_breakdown=data["toon_opsplitsing"],
             contact_email=data.get("contact_email"),
+            contact_whatsapp=data.get("contact_whatsapp"),
             origins=frozenset(o.rstrip("/") for o in data["websites"]),
             own_sale=tuple(data["eigen_verkoop"]),
         ),
@@ -637,6 +656,7 @@ class Website:
             else [TARIFF_FLEXIBLE],
             "toon_opsplitsing": config.show_breakdown,
             "contact_email": config.contact_email,
+            "contact_whatsapp": config.contact_whatsapp,
             "inchecken": self.settings.check_in.strftime("%H:%M"),
             "uitchecken": self.settings.check_out.strftime("%H:%M"),
             **self._calendar(config, ranges, first, end),

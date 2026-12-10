@@ -1319,6 +1319,36 @@ def test_contact_email_setting(raw: str | None, email: str | None, ok: bool) -> 
 
 
 @pytest.mark.parametrize(
+    ("raw", "number", "ok"),
+    [
+        (None, None, True),
+        ("+32 451 06 50 27", "32451065027", True),
+        ("0032451065027", "32451065027", True),
+        ("0451065027", None, False),
+        ("+32 abc", None, False),
+    ],
+)
+def test_contact_whatsapp_setting(raw: str | None, number: str | None, ok: bool) -> None:
+    data: dict[str, Any] = {"prijzen": {"standaard": 90}}
+    if raw is not None:
+        data["contact_whatsapp"] = raw
+    config, problems = parse_rental(data)
+    assert (problems == []) is ok
+    assert config.contact_whatsapp == number
+
+
+@pytest.mark.parametrize(
+    "devices_yaml",
+    [DEVICES_YAML + RENTAL_YAML + '  contact_whatsapp: "+32 451 06 50 27"\n'],
+)
+async def test_availability_gives_the_whatsapp_number(harness: Harness) -> None:
+    body = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    assert body["contact_whatsapp"] == "32451065027"
+    page = await (await harness.client.get("/verhuur/")).text()
+    assert page.count("data-whatsapp") == 2  # under the form and in the footer
+
+
+@pytest.mark.parametrize(
     "devices_yaml", [DEVICES_YAML + RENTAL_YAML + "  contact_email: jeroen@hetzeemonster.be\n"]
 )
 async def test_availability_gives_the_contact_email(harness: Harness) -> None:

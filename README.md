@@ -314,6 +314,10 @@ uitbesteden. Zet er het bedrag incl. btw: wat een consument ziet, is alles inbeg
 formulier ("Liever mailen?") en onderaan, op elke plaats met `data-email`. Zonder deze instelling
 blijft het adres staan dat in de HTML staat.
 
+**WhatsApp.** `verhuur: contact_whatsapp: "+32 451 06 50 27"` (met landcode) laat de links
+"chat met ons via WhatsApp" onder het formulier en onderaan naar `wa.me/<nummer>` gaan, met een
+vooringevuld bericht. Zonder deze instelling blijft het nummer staan dat in de HTML staat.
+
 **Enkel de totaalprijs.** Met `verhuur: toon_opsplitsing: false` toont de website alleen
 "Totaal voor N nachten, alles inbegrepen" (en per tarief het totaal), zonder de rijen voor
 verblijf, extra gasten en schoonmaak. De API, de aanvraag en de kalender houden de details.
