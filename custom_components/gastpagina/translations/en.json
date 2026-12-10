@@ -324,6 +324,52 @@
           "description": "Free text, at most 140 characters."
         }
       }
+    },
+    "betaald": {
+      "name": "Payment received",
+      "description": "Marks a payment of a website booking.",
+      "fields": {
+        "booking": {
+          "name": "Booking",
+          "description": "Title or uid of the event."
+        },
+        "deel": {
+          "name": "Part",
+          "description": "voorschot (deposit) or volledig (all); empty: what is due now."
+        }
+      }
+    },
+    "verleng_termijn": {
+      "name": "Extend payment deadline",
+      "description": "Gives the guest more time for the payment due now.",
+      "fields": {
+        "booking": {
+          "name": "Booking",
+          "description": "Title or uid of the event."
+        },
+        "dagen": {
+          "name": "Days",
+          "description": "Extra days, from today or the old deadline."
+        }
+      }
+    },
+    "annuleer": {
+      "name": "Cancel booking",
+      "description": "Removes a booking (not an Airbnb or Booking.com one); the event lets you mail the guest.",
+      "fields": {
+        "booking": {
+          "name": "Booking",
+          "description": "Title or uid of the event."
+        },
+        "oorzaak": {
+          "name": "Cause",
+          "description": "eigenaar: we cancel, full refund; niet_betaald: not paid in time."
+        },
+        "reden": {
+          "name": "Reason",
+          "description": "Goes into the event, for the guest's mail."
+        }
+      }
     }
   },
   "exceptions": {
@@ -368,6 +414,9 @@
     },
     "qr_invalid": {
       "message": "The payment QR code needs a beneficiary and an amount between 0.01 and 999999999.99."
+    },
+    "nothing_due": {
+      "message": "Nothing left to pay for “{booking}”."
     }
   }
 }

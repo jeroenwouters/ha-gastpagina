@@ -384,6 +384,19 @@ geblokkeerd in de feeds, maar er komt nog geen code. Je beslist met:
   `titel` (standaard *Verhuur*) en `verblijven: false` om die lijst te verbergen.
 - Niets doen → na 48 u vervalt de optie (event `gastpagina_aanvraag_vervallen`).
 
+**Betalingen.** Een bevestigde boeking van de website volgt het schema van de bevestigingsmail:
+flexibel 30 % binnen 7 dagen en de rest 6 weken voor aankomst; niet-annuleerbaar of bevestigd
+minder dan 7 weken voor aankomst: alles binnen 7 dagen. HA ziet je rekening niet, dus je duidt een
+betaling aan met de knop **Betaald** op de kaart of `gastpagina.betaald` (`deel`: voorschot of
+volledig); in de afspraak komt `betaald:`. Is een termijn voorbij zonder betaling, dan komt één keer
+het event `gastpagina_betaling_te_laat` (naam, e-mail, `fase`, `bedrag`, `termijn`). Je beslist zelf:
+`gastpagina.verleng_termijn` (`dagen`, standaard 3) of `gastpagina.annuleer`.
+
+**Annuleren.** `gastpagina.annuleer` (of de knop op de kaart) verwijdert een boeking die niet van
+Airbnb of Booking komt (die annuleer je daar). Event `gastpagina_boeking_geannuleerd_door_ons` met
+`oorzaak` (`eigenaar`: alles wat betaald is gaat terug, in `terugbetaling`; `niet_betaald`: niets
+terug), `reden`, `betaald_bedrag`, naam, e-mail en data, voor de mail aan de gast.
+
 Voorbeeld: melding met knoppen bij een nieuwe aanvraag (pas `notify.mobile_app_…` aan):
 
 ```yaml

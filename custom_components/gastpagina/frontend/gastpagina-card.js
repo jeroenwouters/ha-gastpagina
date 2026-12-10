@@ -81,8 +81,13 @@ const STYLE = `
           color: var(--primary-text-color); }
   .badge { display: inline-block; font-size: .75em; padding: 1px 8px; border-radius: 10px;
            background: var(--secondary-background-color); color: var(--secondary-text-color); }
-  .stay { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0;
-          border-top: 1px solid var(--divider-color); }
+  .stay { padding: 10px 0; border-top: 1px solid var(--divider-color); }
+  .stay-top { display: flex; justify-content: space-between; gap: 8px; }
+  .stay .actions { margin-top: 8px; }
+  .paid { color: var(--success-color, #43a047); font-size: .9em; margin-top: 2px; }
+  .late { color: var(--error-color, #db4437); font-size: .9em; margin-top: 2px; font-weight: 500; }
+  .stay .muted + .muted { font-size: .9em; }
+  button.small { padding: 4px 12px; font-size: .9em; }
   .stay:first-of-type { border-top: none; }
   .empty { color: var(--secondary-text-color); padding: 4px 0; }
   .error { color: var(--error-color, #db4437); margin-top: 8px; }
@@ -151,9 +156,12 @@ class GastpaginaCard extends HTMLElement {
 
   async _decide(item, action) {
     const data = { booking: item.uid || item.titel };
-    if (action === "weiger") {
+    if (action === "weiger" || action === "annuleer") {
       const reason = (this._reasons.get(item.uid) || "").trim();
       if (reason) data.reden = reason;
+    }
+    if (action === "annuleer" && item.betaling && item.betaling.te_laat) {
+      data.oorzaak = "niet_betaald";
     }
     this._busy.add(item.uid);
     this._render();
@@ -226,14 +234,75 @@ class GastpaginaCard extends HTMLElement {
     );
   }
 
+  _payment(pay) {
+    if (!pay) return null;
+    if (!pay.fase) return h("div", { class: "paid" }, "✓ Volledig betaald");
+    const what = { voorschot: "Voorschot", volledig: "Volledig bedrag", saldo: "Saldo" }[pay.fase];
+    const due = pay.termijn ? fmtShort.format(new Date(`${pay.termijn}T12:00:00`)) : "";
+    const amount = pay.bedrag ? ` ${euro(pay.bedrag)}` : "";
+    if (pay.te_laat) {
+      return h("div", { class: "late" }, `⚠ ${what}${amount} niet ontvangen (termijn ${due})`);
+    }
+    return h("div", { class: "muted" }, `${what}${amount} te betalen tegen ${due}`);
+  }
+
+  _stayActions(item) {
+    const pay = item.betaling;
+    const busy = this._busy.has(item.uid);
+    const asking = this._asking.get(item.uid);
+    if (asking === "annuleer") {
+      const late = pay && pay.te_laat;
+      const refund = !late && pay && Number(pay.betaald_bedrag) > 0
+        ? `De gast krijgt ${euro(pay.betaald_bedrag)} terug.`
+        : "";
+      const question = late ? "Annuleren omdat er niet betaald is? De gast krijgt een mail."
+        : `Annuleren en de gast mailen? ${refund}`;
+      const input = h("input", {
+        placeholder: "Reden voor de gast (optioneel)",
+        maxlength: "200",
+        oninput: (e) => this._reasons.set(item.uid, e.target.value),
+      });
+      input.value = this._reasons.get(item.uid) || "";
+      input.dataset.uid = item.uid;
+      return h("div", {},
+        h("div", { class: "row muted" },
+          item.email ? question : "Annuleren? De afspraak verdwijnt uit de kalender."),
+        h("div", { class: "actions" },
+          item.email && input,
+          h("button", { class: "no fill", disabled: busy, onclick: () => this._decide(item, "annuleer") },
+            "Ja, annuleren"),
+          h("button", { disabled: busy, onclick: () => this._ask(item.uid) }, "Terug")));
+    }
+    if (asking === "betaald") {
+      return h("div", { class: "actions" },
+        h("span", { class: "muted" }, "Betaling ontvangen?"),
+        h("button", { class: "ok", disabled: busy, onclick: () => this._decide(item, "betaald") },
+          "Ja, betaald"),
+        h("button", { disabled: busy, onclick: () => this._ask(item.uid) }, "Terug"));
+    }
+    const buttons = [];
+    if (pay && pay.fase) {
+      buttons.push(h("button", { class: "ok small", disabled: busy,
+        onclick: () => this._ask(item.uid, "betaald") }, "Betaald"));
+    }
+    if (item.annuleerbaar) {
+      buttons.push(h("button", { class: "no small", disabled: busy,
+        onclick: () => this._ask(item.uid, "annuleer") }, "Annuleren"));
+    }
+    return buttons.length ? h("div", { class: "actions" }, buttons) : null;
+  }
+
   _stay(item) {
     return h("div", { class: "stay" },
-      h("div", {},
-        h("div", {}, item.naam, item.personen ? ` · ${item.personen} pers.` : ""),
-        h("div", { class: "muted" }, range(item, true))),
-      h("div", { style: "text-align:right; white-space:nowrap" },
-        item.bron && h("span", { class: "badge" }, item.bron),
-        h("div", { class: "muted" }, fmtTime.format(new Date(item.aankomst)))),
+      h("div", { class: "stay-top" },
+        h("div", {},
+          h("div", {}, item.naam, item.personen ? ` · ${item.personen} pers.` : ""),
+          h("div", { class: "muted" }, range(item, true)),
+          this._payment(item.betaling)),
+        h("div", { style: "text-align:right; white-space:nowrap" },
+          item.bron && h("span", { class: "badge" }, item.bron),
+          h("div", { class: "muted" }, fmtTime.format(new Date(item.aankomst))))),
+      this._stayActions(item),
     );
   }
 

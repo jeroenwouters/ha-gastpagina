@@ -57,6 +57,53 @@ weiger:
       required: false
       selector:
         text:
+betaald:
+  fields:
+    booking:
+      required: true
+      example: "An Peeters (website)"
+      selector:
+        text:
+    deel:
+      required: false
+      selector:
+        select:
+          options:
+            - voorschot
+            - volledig
+verleng_termijn:
+  fields:
+    booking:
+      required: true
+      example: "An Peeters (website)"
+      selector:
+        text:
+    dagen:
+      required: false
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 60
+annuleer:
+  fields:
+    booking:
+      required: true
+      example: "An Peeters (website)"
+      selector:
+        text:
+    oorzaak:
+      required: false
+      default: eigenaar
+      selector:
+        select:
+          options:
+            - eigenaar
+            - niet_betaald
+    reden:
+      required: false
+      selector:
+        text:
 sync_now:
 rotate_feed_token:
   fields:

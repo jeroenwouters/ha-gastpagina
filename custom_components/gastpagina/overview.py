@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from . import metadata as md, occupancy
+from . import metadata as md, occupancy, payments
 from .const import DOMAIN
 
 if TYPE_CHECKING:
@@ -96,10 +96,14 @@ def overview(runtime: GastRuntime) -> dict[str, Any]:
                 }
             )
         elif stay.is_booking and stay.event.end_datetime_local > now and len(stays) < STAYS_MAX:
+            state = payments.payment(stay, now.date())
             stays.append(
                 {
                     **_stay(stay),
                     "bron": _SOURCE_LABEL.get(stay.source, stay.source.capitalize()),
+                    "email": stay.meta.get(md.EMAIL, ""),
+                    "betaling": state.as_dict() if state else None,
+                    "annuleerbaar": payments.cancellable(stay),
                 }
             )
     return {"aanvragen": requests, "verblijven": stays}

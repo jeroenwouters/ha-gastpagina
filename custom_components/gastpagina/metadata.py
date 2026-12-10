@@ -27,6 +27,9 @@ BLOCKS: Final = "blokkeert"
 TARIFF: Final = "tarief"  # website request: flexibel or niet_annuleerbaar
 AMOUNT: Final = "bedrag"  # website request: indicative total of that rate
 CONFIRMED_AT: Final = "bevestigd_op"  # website request: when the hub handled the confirmation
+PAID: Final = "betaald"  # website booking: voorschot or volledig (the owner marks it)
+DUE: Final = "termijn_tot"  # website booking: deadline the owner extended to
+REMINDED: Final = "herinnerd"  # website booking: deadline already reported as missed
 REASON: Final = "reden"  # website request: the owner's reason for declining (optional)
 
 KEYS: Final = (
@@ -45,6 +48,9 @@ KEYS: Final = (
     AMOUNT,
     CONFIRMED_AT,
     REASON,
+    PAID,
+    DUE,
+    REMINDED,
 )
 # Personal data, removed some weeks after the stay.
 PERSONAL: Final = (PHONE4, EMAIL, PHONE, RESERVATION)

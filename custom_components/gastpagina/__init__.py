@@ -21,7 +21,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
-from . import overview, paymentqr, prijzen
+from . import overview, paymentqr, payments, prijzen
 from .const import (
     ATTR_BOOKING,
     ATTR_CHANNEL,
@@ -75,6 +75,27 @@ _CONFIRM_SCHEMA = vol.Schema({vol.Required(ATTR_BOOKING): cv.string})
 _REJECT_SCHEMA = vol.Schema(
     {vol.Required(ATTR_BOOKING): cv.string, vol.Optional(ATTR_REASON): cv.string}
 )
+_PAID_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_BOOKING): cv.string,
+        vol.Optional("deel"): vol.In([payments.PHASE_DEPOSIT, payments.PHASE_FULL]),
+    }
+)
+_EXTEND_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_BOOKING): cv.string,
+        vol.Optional("dagen", default=3): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
+    }
+)
+_CANCEL_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_BOOKING): cv.string,
+        vol.Optional("oorzaak", default=payments.CAUSE_OWNER): vol.In(
+            [payments.CAUSE_OWNER, payments.CAUSE_UNPAID]
+        ),
+        vol.Optional(ATTR_REASON): cv.string,
+    }
+)
 _ROTATE_SCHEMA = vol.Schema({vol.Optional(ATTR_CHANNEL): cv.string})
 
 
@@ -117,6 +138,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def reject(call: ServiceCall) -> ServiceResponse:
         return await _runtime(hass).async_reject(
             call.data[ATTR_BOOKING], call.data.get(ATTR_REASON)
+        )
+
+    async def mark_paid(call: ServiceCall) -> ServiceResponse:
+        return await _runtime(hass).async_mark_paid(call.data[ATTR_BOOKING], call.data.get("deel"))
+
+    async def extend(call: ServiceCall) -> ServiceResponse:
+        return await _runtime(hass).async_extend_deadline(
+            call.data[ATTR_BOOKING], call.data["dagen"]
+        )
+
+    async def cancel(call: ServiceCall) -> ServiceResponse:
+        return await _runtime(hass).async_cancel(
+            call.data[ATTR_BOOKING], call.data["oorzaak"], call.data.get(ATTR_REASON)
         )
 
     async def sync_now(call: ServiceCall) -> ServiceResponse:
@@ -173,6 +207,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for name, handler, schema, response in (
         (SERVICE_CONFIRM, confirm, _CONFIRM_SCHEMA, SupportsResponse.OPTIONAL),
         (SERVICE_REJECT, reject, _REJECT_SCHEMA, SupportsResponse.OPTIONAL),
+        ("betaald", mark_paid, _PAID_SCHEMA, SupportsResponse.OPTIONAL),
+        ("verleng_termijn", extend, _EXTEND_SCHEMA, SupportsResponse.OPTIONAL),
+        ("annuleer", cancel, _CANCEL_SCHEMA, SupportsResponse.OPTIONAL),
         (SERVICE_SYNC_NOW, sync_now, None, SupportsResponse.OPTIONAL),
         (SERVICE_ROTATE_FEED_TOKEN, rotate, _ROTATE_SCHEMA, SupportsResponse.OPTIONAL),
         (SERVICE_FEED_LINKS, links, None, SupportsResponse.ONLY),
