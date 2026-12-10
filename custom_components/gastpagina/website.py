@@ -160,6 +160,8 @@ class RentalConfig:
     non_refundable: NonRefundable | None = None
     # The site shows the breakdown (nights, cleaning, ...) or only the all-in total.
     show_breakdown: bool = True
+    # Shown on the site for guests who prefer to e-mail; None = what the HTML says.
+    contact_email: str | None = None
     origins: frozenset[str] = frozenset()
     # Periods sold on the own site first: platform blocks (not reservations) don't count.
     own_sale: tuple[tuple[date, date], ...] = ()
@@ -419,6 +421,8 @@ _RENTAL = vol.Schema(
         vol.Optional("prijzen", default=dict): _PRICES,
         # false: de site toont enkel de totaalprijs, alles inbegrepen.
         vol.Optional("toon_opsplitsing", default=True): bool,
+        # E-mailadres op de website voor wie liever mailt dan het formulier gebruikt.
+        vol.Optional("contact_email"): vol.All(str, vol.Strip, vol.Length(max=254), vol.Email()),
         # Websites elders (bv. https://hetzeemonster.be) die deze API mogen aanspreken.
         vol.Optional("websites", default=list): [vol.All(str, vol.Lower, vol.Match(_ORIGIN))],
         # Eerst via de eigen site verkopen: Airbnb-/Booking-blokkades tellen hier niet.
@@ -477,6 +481,7 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             week_discount_pct=prices["weekkorting_pct"],
             non_refundable=non_refundable,
             show_breakdown=data["toon_opsplitsing"],
+            contact_email=data.get("contact_email"),
             origins=frozenset(o.rstrip("/") for o in data["websites"]),
             own_sale=tuple(data["eigen_verkoop"]),
         ),
@@ -631,6 +636,7 @@ class Website:
             if config.non_refundable
             else [TARIFF_FLEXIBLE],
             "toon_opsplitsing": config.show_breakdown,
+            "contact_email": config.contact_email,
             "inchecken": self.settings.check_in.strftime("%H:%M"),
             "uitchecken": self.settings.check_out.strftime("%H:%M"),
             **self._calendar(config, ranges, first, end),

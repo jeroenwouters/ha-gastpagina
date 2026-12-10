@@ -1299,3 +1299,30 @@ async def test_request_within_six_weeks_is_flexible(harness: Harness) -> None:
     assert status == 201, body
     assert body["tarief"] == "flexibel"
     assert body["bedrag"] == body["prijs"]["totaal"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "email", "ok"),
+    [
+        (None, None, True),
+        (" jeroen@hetzeemonster.be ", "jeroen@hetzeemonster.be", True),
+        ("geen-adres", None, False),
+    ],
+)
+def test_contact_email_setting(raw: str | None, email: str | None, ok: bool) -> None:
+    data: dict[str, Any] = {"prijzen": {"standaard": 90}}
+    if raw is not None:
+        data["contact_email"] = raw
+    config, problems = parse_rental(data)
+    assert (problems == []) is ok
+    assert config.contact_email == email
+
+
+@pytest.mark.parametrize(
+    "devices_yaml", [DEVICES_YAML + RENTAL_YAML + "  contact_email: jeroen@hetzeemonster.be\n"]
+)
+async def test_availability_gives_the_contact_email(harness: Harness) -> None:
+    body = await (await harness.client.get("/api/gastpagina/beschikbaarheid")).json()
+    assert body["contact_email"] == "jeroen@hetzeemonster.be"
+    page = await (await harness.client.get("/verhuur/")).text()
+    assert page.count("data-email") == 2  # under the form and in the footer

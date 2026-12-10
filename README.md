@@ -310,6 +310,10 @@ de extra gasten. `schoonmaak` komt er één keer per verblijf bij, altijd volled
 weekkorting en geen korting voor niet-annuleerbaar, zodat je de schoonmaak zonder verlies kunt
 uitbesteden. Zet er het bedrag incl. btw: wat een consument ziet, is alles inbegrepen.
 
+**E-mailadres.** `verhuur: contact_email: jij@voorbeeld.be` zet je adres op de website, onder het
+formulier ("Liever mailen?") en onderaan, op elke plaats met `data-email`. Zonder deze instelling
+blijft het adres staan dat in de HTML staat.
+
 **Enkel de totaalprijs.** Met `verhuur: toon_opsplitsing: false` toont de website alleen
 "Totaal voor N nachten, alles inbegrepen" (en per tarief het totaal), zonder de rijen voor
 verblijf, extra gasten en schoonmaak. De API, de aanvraag en de kalender houden de details.

@@ -82,6 +82,7 @@ verhuur:
   # eigen_verkoop:
   #   - { van: "2027-03-01", tot: "2027-11-12" }   # laatste nacht inbegrepen
   toon_opsplitsing: false   # website toont enkel de totaalprijs, alles inbegrepen
+  contact_email: jeroen@hetzeemonster.be   # op de website, voor wie liever mailt
   # aankomstdagen: [vr, za, ma]   # optioneel, voor het hele jaar; een seizoen kan het overschrijven
   # vertrekdagen: [vr, zo, ma]    # idem
   # Prijzen kan je ook in Home Assistant zelf instellen (zijbalk: Prijzen); die gaan dan voor.

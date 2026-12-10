@@ -167,6 +167,12 @@
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (data) {
       info = data;
+      if (data.contact_email) { // the address set in verhuur: contact_email
+        document.querySelectorAll("[data-email]").forEach(function (a) {
+          a.href = "mailto:" + data.contact_email;
+          a.textContent = data.contact_email;
+        });
+      }
       form.elements.aankomst.min = data.van;
       form.elements.vertrek.min = data.van;
       form.elements.aankomst.max = data.tot;
