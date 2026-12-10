@@ -37,9 +37,9 @@
       { n: "02", src: "img/leefruimte.jpg", alt: "Overzicht van de leefruimte met eettafel en zithoek", cap: "De leefruimte in één keer" }
     ],
     slaap: [
-      { n: "Slaapkamer · 1/3", src: "img/slaapkamer-1.jpg", alt: "Dubbel bed voor het golvende roze hoofdbord", cap: "Het golvende hoofdbord, met licht erachter" },
+      { n: "Slaapkamer · 1/3", src: "img/slaapkamer-1.jpg", alt: "Dubbel bed met ingebouwde kasten", cap: "De slaapkamer" },
       { n: "Slaapkamer · 2/3", src: "img/slaapkamer-2.jpg", alt: "De slaapkamer met dubbel bed en ingebouwde kasten", cap: "Een dubbel bed. Voor twee." },
-      { n: "Slaapkamer · 3/3", src: "img/slaapkamer-3.jpg", alt: "Kussens en dekbed van dichtbij", cap: "Kussens genoeg." }
+      { n: "Slaapkamer · 3/3", src: "img/slaapkamer-3.jpg", alt: "Kussens en dekbed van dichtbij", cap: "Het bed, van dichtbij" }
     ],
     ruimte: [
       { n: "Slaapruimte · 1/3", src: "img/slaapruimte-1.jpg", alt: "Grenen stapelbed met geruit beddengoed", cap: "Een stapelbed. Boven of onder, jullie kiezen." },
@@ -49,7 +49,7 @@
     bad: [
       { n: "Badkamer · 1/3", src: "img/badkamer-1.jpg", alt: "Waskom voor terracotta tegels en een verlichte ronde spiegel", cap: "De ronde spiegel" },
       { n: "Badkamer · 2/3", src: "img/badkamer-2.jpg", alt: "Badkamer met waskom en inloopdouche", cap: "Waskom en douche" },
-      { n: "Badkamer · 3/3", src: "img/badkamer-3.jpg", alt: "Inloopdouche met terrazzotegels", cap: "De terrazzodouche" }
+      { n: "Badkamer · 3/3", src: "img/badkamer-3.jpg", alt: "Inloopdouche", cap: "De inloopdouche" }
     ]
   };
   var viewer = document.querySelector(".zm-viewer");
