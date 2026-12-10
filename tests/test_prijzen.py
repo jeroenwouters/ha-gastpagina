@@ -225,3 +225,47 @@ def test_merge_and_plain() -> None:
         "tot": "2027-02-15",
         "x": ["2027-01-01"],
     }
+
+
+@SITE
+async def test_calendar_shows_the_night_prices(harness: Harness, hass_ws_client: Any) -> None:
+    reply = await _ws(
+        harness,
+        hass_ws_client,
+        {
+            "type": "gastpagina/prijzen/kalender",
+            "prijzen": NEW_PRICES,
+            "van": "2027-05-20",
+            "maanden": 1,
+        },
+    )
+    assert reply["success"], reply
+    result = reply["result"]
+    assert result["seizoenen"] == ["Pinksteren", "12-19 tot 01-03"]
+    days = {d["d"]: d for d in result["dagen"]}
+    assert len(days) == 31  # from the first of the month
+    assert (days["2027-05-15"]["p"], days["2027-05-15"]["s"], days["2027-05-15"]["m"]) == (
+        130,
+        0,
+        3,
+    )
+    assert (days["2027-05-20"]["p"], days["2027-05-20"]["s"]) == (90, None)
+    assert not days["2027-05-20"]["b"]
+
+
+@SITE
+async def test_calendar_marks_taken_nights(harness: Harness, hass_ws_client: Any) -> None:
+    reply = await _ws(
+        harness,
+        hass_ws_client,
+        {
+            "type": "gastpagina/prijzen/kalender",
+            "prijzen": NEW_PRICES,
+            "van": "2026-11-01",
+            "maanden": 1,
+        },
+    )
+    days = {d["d"]: d for d in reply["result"]["dagen"]}
+    assert days["2026-11-04"]["b"]  # the booking in the test calendar
+    assert days["2026-11-06"]["b"]
+    assert not days["2026-11-07"]["b"]

@@ -9,7 +9,7 @@ file's values back. Admins only.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -35,6 +35,8 @@ WS_GET: Final = f"{DOMAIN}/prijzen"
 WS_SAVE: Final = f"{DOMAIN}/prijzen/opslaan"
 WS_CLEAR: Final = f"{DOMAIN}/prijzen/wissen"
 WS_PREVIEW: Final = f"{DOMAIN}/prijzen/voorbeeld"
+WS_CALENDAR: Final = f"{DOMAIN}/prijzen/kalender"
+CALENDAR_MONTHS_MAX: Final = 24
 SHOW_BREAKDOWN: Final = "toon_opsplitsing"
 _REGISTERED: Final = f"{DOMAIN}_prijzen_registered"
 
@@ -119,7 +121,7 @@ async def async_register(hass: HomeAssistant) -> None:
     if hass.data.get(_REGISTERED):
         return
     hass.data[_REGISTERED] = True
-    for command in (ws_get, ws_save, ws_clear, ws_preview):
+    for command in (ws_get, ws_save, ws_clear, ws_preview, ws_calendar):
         websocket_api.async_register_command(hass, command)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(PANEL_JS_URL, str(PANEL_FILE), cache_headers=False)]
@@ -244,4 +246,67 @@ def ws_preview(
     connection.send_result(
         msg["id"],
         {**price, "min_nachten": config.min_nights_for(arrival, today), "seizoen": name},
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_CALENDAR,
+        vol.Required("prijzen"): dict,
+        vol.Optional("van"): str,
+        vol.Optional("maanden", default=12): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=CALENDAR_MONTHS_MAX)
+        ),
+    }
+)
+@callback
+def ws_calendar(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The price of each night with these (unsaved) prices: no cleaning, no extra guests.
+
+    Per day: `d` date, `p` night price (weekend surcharge included; None = no price),
+    `s` index of the season that sets it (None = standard price), `m` minimum nights
+    for a stay starting that day, `b` the night is taken (booking or block).
+    """
+    if (runtime := _runtime(hass, connection, msg)) is None:
+        return
+    config, problems = parse_rental(merge(runtime.yaml_rental, {"prijzen": msg["prijzen"]}))
+    if problems:
+        connection.send_error(
+            msg["id"], "ongeldig", str(problems[0].placeholders.get("error", "ongeldig"))
+        )
+        return
+    today = dt_util.now().date()
+    try:
+        first = date.fromisoformat(msg["van"]).replace(day=1) if "van" in msg else today
+    except ValueError:
+        connection.send_error(msg["id"], "datum", "Ongeldige datum")
+        return
+    first = first.replace(day=1)
+    end = first
+    for _ in range(msg["maanden"]):
+        end = (end.replace(day=28) + timedelta(days=4)).replace(day=1)
+    busy = config.busy(runtime.stays)
+    days: list[dict[str, Any]] = []
+    day = first
+    while day < end:
+        season = next((i for i, x in enumerate(config.seasons) if x.covers(day)), None)
+        days.append(
+            {
+                "d": day.isoformat(),
+                "p": config.night_price(day),
+                "s": season,
+                "m": config.min_nights_for(day, today),
+                "b": any(a <= day < b for a, b in busy),
+            }
+        )
+        day += timedelta(days=1)
+    names = [
+        raw.get("naam") or " tot ".join(x.labels())
+        for raw, x in zip(msg["prijzen"].get("seizoenen") or [], config.seasons, strict=False)
+    ]
+    connection.send_result(
+        msg["id"], {"vandaag": today.isoformat(), "seizoenen": names, "dagen": days}
     )

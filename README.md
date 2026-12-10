@@ -289,6 +289,8 @@ Bouw opnieuw na elke wijziging aan de site of de foto's. `/verhuur/` op HA blijf
   naam (alleen voor jou), van/tot, prijs per nacht, minimum nachten, aankomst- en vertrekdagen
   en de regels voor kort vooraf. Met ↑/↓ zet je de volgorde (het eerste passende seizoen telt).
   Onderaan rekent een voorbeeld uit wat de gast betaalt, ook vóór je opslaat.
+  Een kalender toont 12 maanden met de prijs per nacht (met weekendtoeslag, zonder schoonmaak
+  of extra gasten), gekleurd per seizoen; bezette nachten zijn gearceerd.
 - *Instellingen → Apparaten & diensten → Gastpagina → Configureren*, vink *Prijzen aanpassen*
   aan: de basisprijzen op een tweede pagina; de seizoenen blijven ongewijzigd.
 
@@ -296,7 +298,7 @@ Opgeslagen prijzen staan in `.storage/gastpagina.prijzen` en vervangen het `prij
 `toon_opsplitsing` uit `gastpagina.yaml`; de rest van `verhuur:` (minimum nachten, websites, …)
 blijft uit het bestand komen. Ze gelden meteen, zonder herstart. Ook zonder `verhuur:` in het
 bestand zet opslaan de website-API aan. *Terug naar gastpagina.yaml* op de pagina wist ze weer.
-Websocket: `gastpagina/prijzen`, `/opslaan`, `/wissen` en `/voorbeeld`.
+Websocket: `gastpagina/prijzen`, `/opslaan`, `/wissen`, `/voorbeeld` en `/kalender`.
 
 Prijzen (`verhuur:` → `prijzen:`) zijn een indicatie op de website; Airbnb en Booking stel je
 daar zelf in. Een nacht kost `standaard`, op vrijdag- en zaterdagnacht verhoogd met

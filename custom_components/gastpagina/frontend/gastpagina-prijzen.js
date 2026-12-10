@@ -108,6 +108,21 @@ const STYLE = `
   .sticky { position: sticky; bottom: 0; background: var(--card-background-color); padding: 12px 16px;
             border-top: 1px solid var(--divider-color); display: flex; gap: 8px; align-items: center;
             justify-content: flex-end; flex-wrap: wrap; }
+  .months { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+  .month h3 { font-size: .95em; margin: 0 0 6px; text-transform: capitalize; }
+  .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .mgrid .wd { font-size: .7em; color: var(--secondary-text-color); text-align: center; }
+  .cell { border-radius: 5px; padding: 2px 1px 3px; text-align: center; font-size: .72em; line-height: 1.2;
+          cursor: pointer; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
+  .cell .n { color: var(--secondary-text-color); font-size: .9em; }
+  .cell .p { font-weight: 600; }
+  .cell.past { opacity: .35; }
+  .cell.busy { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(127,127,127,.28) 4px 6px); }
+  .cell.today { border-color: var(--primary-color); }
+  .cell.none .p { color: var(--error-color, #db4437); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 12px; font-size: .85em; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 14px; height: 14px; border-radius: 4px; display: inline-block; border: 1px solid var(--divider-color); }
   @media (max-width: 700px) { .srow { grid-template-columns: 1fr 1fr; } }
 `;
 
@@ -142,6 +157,7 @@ class GastpaginaPrijzen extends HTMLElement {
     }
     this._render();
     this._updatePreview();
+    this._updateCalendar();
   }
 
   _apply(data) {
@@ -156,7 +172,7 @@ class GastpaginaPrijzen extends HTMLElement {
     this._dirty = true;
     this._renderBar();
     clearTimeout(this._timer);
-    this._timer = setTimeout(() => this._updatePreview(), 400);
+    this._timer = setTimeout(() => { this._updatePreview(); this._updateCalendar(); }, 400);
   }
 
   _payload() {
@@ -224,13 +240,77 @@ class GastpaginaPrijzen extends HTMLElement {
     root.append(wrap);
     if (this._message) wrap.append(h("div", { class: `msg ${this._message.kind}` }, this._message.text));
     if (!this._prices) return;
-    wrap.append(this._sourceCard(), this._basicsCard(), this._seasonsCard());
+    wrap.append(this._sourceCard(), this._basicsCard());
+    this._calendarBox = h("div", { class: "card" });
+    wrap.append(this._calendarBox, this._seasonsCard());
     this._previewBox = h("div", { class: "card preview" });
     wrap.append(this._previewBox);
     this._bar = h("div", { class: "sticky" });
     root.append(this._bar);
     this._renderPreview();
+    this._renderCalendar();
     this._renderBar();
+  }
+
+  /* --- calendar: the night price of every day --------------------------------- */
+
+  async _updateCalendar() {
+    try {
+      this._calendar = await this._hass.callWS({
+        type: "gastpagina/prijzen/kalender", prijzen: this._payload(), maanden: 12,
+      });
+      this._calendarError = null;
+    } catch (err) {
+      this._calendarError = err.message || err.code;
+    }
+    this._renderCalendar();
+  }
+
+  _renderCalendar() {
+    const box = this._calendarBox;
+    if (!box) return;
+    box.textContent = "";
+    box.append(h("h2", {}, "Kalender: prijs per nacht"),
+      h("p", { class: "sub" }, "Wat één nacht kost die dag begint, met weekendtoeslag, zonder schoonmaak of extra gasten. ",
+        "Gearceerd = al bezet. Klik op een dag om die als aankomst in het voorbeeld te zetten. Volgt je wijzigingen, ook vóór je opslaat."));
+    if (this._calendarError) { box.append(h("div", { class: "msg err" }, this._calendarError)); return; }
+    const cal = this._calendar;
+    if (!cal) return;
+    const color = (i) => (i === null || i === undefined ? "transparent" : `hsla(${(i * 47 + 200) % 360}, 70%, 55%, .22)`);
+    box.append(h("div", { class: "legend" },
+      h("span", {}, h("i", { class: "sw" }), "standaardprijs"),
+      cal.seizoenen.map((name, i) => h("span", {}, h("i", { class: "sw", style: `background:${color(i)}` }), name))));
+    const months = h("div", { class: "months" });
+    const fmtMonth = new Intl.DateTimeFormat("nl-BE", { month: "long", year: "numeric" });
+    let grid = null;
+    for (const day of cal.dagen) {
+      const date = new Date(`${day.d}T12:00:00`);
+      if (date.getDate() === 1 || !grid) {
+        grid = h("div", { class: "mgrid" }, ["ma", "di", "wo", "do", "vr", "za", "zo"].map((d) => h("div", { class: "wd" }, d)));
+        for (let k = 0; k < (date.getDay() + 6) % 7; k++) grid.append(h("div", {}));
+        months.append(h("div", { class: "month" }, h("h3", {}, fmtMonth.format(date)), grid));
+      }
+      const cls = ["cell", day.b ? "busy" : "", day.d < cal.vandaag ? "past" : "", day.d === cal.vandaag ? "today" : "", day.p === null ? "none" : ""];
+      const season = day.s === null ? "standaardprijs" : cal.seizoenen[day.s];
+      grid.append(h("div", {
+        class: cls.filter(Boolean).join(" "),
+        style: `background-color:${color(day.s)}`,
+        title: `${day.d}: ${day.p === null ? "geen prijs" : euro(day.p)} · ${season} · min. ${day.m} nachten${day.b ? " · bezet" : ""}`,
+        onclick: () => this._pickArrival(day.d),
+      }, h("div", { class: "n" }, date.getDate()), h("div", { class: "p" }, day.p === null ? "–" : Math.round(day.p))));
+    }
+    box.append(months);
+  }
+
+  _pickArrival(iso) {
+    const p = this._preview;
+    const nights = Math.max(1, Math.round((new Date(p.vertrek) - new Date(p.aankomst)) / 86400000)) || 3;
+    const end = new Date(`${iso}T12:00:00`);
+    end.setDate(end.getDate() + nights);
+    p.aankomst = iso;
+    p.vertrek = end.toISOString().slice(0, 10);
+    this._updatePreview();
+    this._previewBox.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   _sourceCard() {
