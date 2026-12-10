@@ -382,6 +382,7 @@ async def test_availability_shows_only_dates(harness: Harness) -> None:
     assert body["bezet"] == [["2026-11-04", "2026-11-07"]]
     assert body["min_nachten"] == 2
     assert body["inchecken"] == "16:00"
+    assert body["toon_opsplitsing"] is True
     assert "Peeters" not in str(body)
 
 
@@ -1077,9 +1078,10 @@ NON_REFUNDABLE = {
 @pytest.mark.parametrize(
     ("today", "pct", "early", "total"),
     [
-        # 2 nights (200) + 1 extra guest (12) + cleaning (50) = 262; tax 3 x 2 x 2 = 12 on top.
-        (date(2027, 2, 15), 10, True, 274 - 26.2),  # the last early day still counts
-        (date(2027, 2, 16), 7, False, 274 - 18.34),
+        # 2 nights (200) + 1 extra guest (12) = 212 discounted; cleaning (50) and
+        # tax (3 x 2 x 2 = 12) always in full.
+        (date(2027, 2, 15), 10, True, 274 - 21.2),  # the last early day still counts
+        (date(2027, 2, 16), 7, False, 274 - 14.84),
     ],
 )
 def test_non_refundable(today: date, pct: float, early: bool, total: float) -> None:
@@ -1113,7 +1115,26 @@ def test_non_refundable_without_early_booking() -> None:
     rate = config.quote(date(2027, 3, 1), date(2027, 3, 3), 3, date(2027, 1, 1))["tarieven"]
     assert rate["niet_annuleerbaar"]["korting_pct"] == 7
     assert rate["niet_annuleerbaar"]["vroegboek"] is False
-    assert rate["niet_annuleerbaar"]["totaal"] == 255.66
+    assert rate["niet_annuleerbaar"]["totaal"] == 259.16
+
+
+def test_cleaning_never_discounted() -> None:
+    """The cleaning is charged in full at every rate, so it can be outsourced."""
+    prices = {**NON_REFUNDABLE, "extra_gast_pn": 0, "toeristenbelasting_pp_pn": 0}
+    config, _ = parse_rental({"prijzen": prices})
+    rates = config.quote(date(2027, 5, 3), date(2027, 5, 5), 2, date(2027, 1, 1))["tarieven"]
+    assert rates["niet_annuleerbaar"]["korting"] == 20  # 10 % of the nights only
+    assert rates["niet_annuleerbaar"]["totaal"] == 200 - 20 + 50
+
+
+@pytest.mark.parametrize(("raw", "shown"), [(None, True), (True, True), (False, False)])
+def test_show_breakdown_setting(raw: bool | None, shown: bool) -> None:
+    data: dict[str, Any] = {"prijzen": {"standaard": 90}}
+    if raw is not None:
+        data["toon_opsplitsing"] = raw
+    config, problems = parse_rental(data)
+    assert problems == []
+    assert config.show_breakdown is shown
 
 
 def test_old_config_same_prices() -> None:
@@ -1143,11 +1164,11 @@ async def test_request_keeps_the_chosen_rate(harness: Harness) -> None:
     status, body = await ask(harness, tarief="niet_annuleerbaar")
     assert status == 201, body
     # 330 nights + 60 cleaning, 10% off (booked before 15 February), + 18 tax.
-    assert (body["tarief"], body["bedrag"]) == ("niet_annuleerbaar", 369)
+    assert (body["tarief"], body["bedrag"]) == ("niet_annuleerbaar", 375)
     (option,) = options(harness)
     meta = md.read(option.description)
-    assert (meta["tarief"], meta["bedrag"]) == ("niet_annuleerbaar", "369.00")
-    assert requests[0].data["prijs"] == 369
+    assert (meta["tarief"], meta["bedrag"]) == ("niet_annuleerbaar", "375.00")
+    assert requests[0].data["prijs"] == 375
     confirmed = async_capture_events(harness.hass, EVENT_REQUEST_CONFIRMED)
     await harness.hass.services.async_call(
         DOMAIN, "bevestig", {"booking": "An Peeters (website)"}, blocking=True

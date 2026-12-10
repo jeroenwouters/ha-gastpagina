@@ -81,6 +81,7 @@ verhuur:
   # Airbnb-/Booking-blokkades (geen echte reservaties) tellen dan niet mee op de website.
   # eigen_verkoop:
   #   - { van: "2027-03-01", tot: "2027-11-12" }   # laatste nacht inbegrepen
+  toon_opsplitsing: false   # website toont enkel de totaalprijs, alles inbegrepen
   # aankomstdagen: [vr, za, ma]   # optioneel, voor het hele jaar; een seizoen kan het overschrijven
   # vertrekdagen: [vr, zo, ma]    # idem
   prijzen:                  # indicatief op de website; Airbnb/Booking stel je daar zelf in
@@ -92,14 +93,17 @@ verhuur:
     # Gefaseerd vrijgeven: eerst alleen za-za; vanaf kort_vanaf_dagen vóór aankomst gelden
     # de regels onder kort (midweek ma-vr, weekend vr-ma, of za-za, min. 3 nachten).
     seizoenen:
-      - { van: "2027-02-20", tot: "2027-03-07", per_nacht: 90, min_nachten: 3 }    # krokus
+      - { van: "12-19", tot: "01-03", per_nacht: 110, min_nachten: 3 }             # kerst, elk jaar
+      - { van: "2027-02-06", tot: "2027-02-14", per_nacht: 100, min_nachten: 3 }   # krokus Vlaanderen
+      - { van: "2027-02-20", tot: "2027-03-07", per_nacht: 90, min_nachten: 3 }    # krokus Wallonië/Brussel
       - { van: "2027-03-08", tot: "2027-03-25", per_nacht: 80, min_nachten: 2 }
       - { van: "2027-03-26", tot: "2027-03-27", per_nacht: 100, min_nachten: 3 }   # paasweekend
       - { van: "2027-03-28", tot: "2027-04-11", per_nacht: 100, min_nachten: 7,     # paasvakantie
           aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 21,
           kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
+      - { van: "2027-05-06", tot: "2027-05-08", per_nacht: 130, min_nachten: 3 }   # Hemelvaart
       - { van: "2027-04-26", tot: "2027-05-09", per_nacht: 105, min_nachten: 3 }
-      - { van: "2027-05-14", tot: "2027-05-17", per_nacht: 110, min_nachten: 3 }   # Pinksteren
+      - { van: "2027-05-14", tot: "2027-05-17", per_nacht: 130, min_nachten: 3 }   # Pinksteren
       - { van: "2027-07-01", tot: "2027-07-09", per_nacht: 125, min_nachten: 7,
           aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 21,
           kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
@@ -110,12 +114,13 @@ verhuur:
           aankomstdagen: [za], vertrekdagen: [za], kort_vanaf_dagen: 21,
           kort: { min_nachten: 3, aankomstdagen: [ma, vr, za], vertrekdagen: [ma, vr, za] } }
       - { van: "2027-10-30", tot: "2027-11-07", per_nacht: 100, min_nachten: 3 }   # herfst
+      - { van: "2027-11-11", tot: "2027-11-13", per_nacht: 95, min_nachten: 3 }    # Wapenstilstand
       - { van: "11-08", tot: "12-18", per_nacht: 75, min_nachten: 2 }              # elk jaar
     extra_gast_pn: 6          # per nacht per gast boven inbegrepen_gasten
     inbegrepen_gasten: 2
     weekkorting_pct: 0        # vanaf 7 nachten
-    schoonmaak: 154           # per verblijf
+    schoonmaak: 170           # per verblijf, incl. btw; altijd volledig aangerekend
     toeristenbelasting_pp_pn: 0   # 0 = all-in prijs; de rij verdwijnt dan van de website
-    # Niet-annuleerbaar tarief: korting op nachten, extra gasten en schoonmaak (niet op
+    # Niet-annuleerbaar tarief: korting op nachten en extra gasten (niet op schoonmaak of
     # toeristenbelasting). Wie boekt tot en met de vroegboekdatum krijgt de vroegboekkorting.
     niet_annuleerbaar: { korting_pct: 7, vroegboek: { korting_pct: 10, tot: "2027-02-15" } }

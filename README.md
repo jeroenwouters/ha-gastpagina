@@ -288,7 +288,13 @@ daar zelf in. Een nacht kost `standaard`, op vrijdag- en zaterdagnacht verhoogd 
 `weekendtoeslag_pct` (afgerond op hele euro's, zoals Airbnb). Een seizoen met `per_nacht` gaat
 daar altijd voor, ook in het weekend. `extra_gast_pn` geldt per nacht voor elke gast boven
 `inbegrepen_gasten` (standaard 2). Vanaf 7 nachten gaat `weekkorting_pct` af van de nachten en
-de extra gasten. `schoonmaak` komt er één keer per verblijf bij, zonder weekkorting.
+de extra gasten. `schoonmaak` komt er één keer per verblijf bij, altijd volledig: geen
+weekkorting en geen korting voor niet-annuleerbaar, zodat je de schoonmaak zonder verlies kunt
+uitbesteden. Zet er het bedrag incl. btw: wat een consument ziet, is alles inbegrepen.
+
+**Enkel de totaalprijs.** Met `verhuur: toon_opsplitsing: false` toont de website alleen
+"Totaal voor N nachten, alles inbegrepen" (en per tarief het totaal), zonder de rijen voor
+verblijf, extra gasten en schoonmaak. De API, de aanvraag en de kalender houden de details.
 
 **Seizoenen.** `van`/`tot` als `MM-DD` gelden elk jaar (en mogen over Nieuwjaar lopen);
 als `JJJJ-MM-DD` alleen in die periode. Beide grenzen hebben dezelfde vorm. Het eerste seizoen
@@ -320,8 +326,8 @@ van het seizoen. Zo vul je de weken die nog vrij zijn met midweek of weekend:
 tarieven:
 
 - *flexibel*: de gewone prijs, 30 % voorschot (nooit terugbetaald); wie ten laatste 6 weken vooraf annuleert, betaalt het saldo niet;
-- *niet-annuleerbaar*: `korting_pct` af van nachten, extra gasten en schoonmaak (niet van de
-  toeristenbelasting), volledig bedrag bij boeking, geen terugbetaling. Wie boekt tot en met
+- *niet-annuleerbaar*: `korting_pct` af van nachten en extra gasten (niet van de schoonmaak of
+  de toeristenbelasting), volledig bedrag bij boeking, geen terugbetaling. Wie boekt tot en met
   `vroegboek: tot` krijgt `vroegboek: korting_pct` in de plaats.
 
 ```yaml

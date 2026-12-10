@@ -436,7 +436,8 @@
         priceBox.textContent = "";
         if (res.ok) {
           var p = res.body, dl = document.createElement("dl");
-          [["Verblijf, " + p.nachten + (p.nachten === 1 ? " nacht" : " nachten"), p.logies],
+          var totalOnly = !!info && info.toon_opsplitsing === false; // all-in price, no breakdown
+          if (!totalOnly) [["Verblijf, " + p.nachten + (p.nachten === 1 ? " nacht" : " nachten"), p.logies],
            ["Extra gasten", p.extra_gasten],
            ["Weekkorting", p.weekkorting ? -p.weekkorting : 0],
            ["Schoonmaak", p.schoonmaak],
@@ -446,7 +447,10 @@
             dt.textContent = row[0]; dd.textContent = euro(row[1]); dl.appendChild(dt); dl.appendChild(dd);
           });
           var dt = document.createElement("dt"), dd = document.createElement("dd");
-          dt.textContent = p.tarieven ? "Totaal flexibel (indicatief)" : "Totaal (indicatief)"; dd.textContent = euro(p.totaal);
+          dt.textContent = totalOnly
+            ? "Totaal voor " + p.nachten + (p.nachten === 1 ? " nacht" : " nachten") + (p.tarieven ? ", flexibel" : "") + ", alles inbegrepen"
+            : p.tarieven ? "Totaal flexibel (indicatief)" : "Totaal (indicatief)";
+          dd.textContent = euro(p.totaal);
           dt.className = dd.className = "zm-total"; dl.appendChild(dt); dl.appendChild(dd);
           priceBox.appendChild(dl);
           if (p.tarieven) priceBox.appendChild(rateChoice(p.tarieven));

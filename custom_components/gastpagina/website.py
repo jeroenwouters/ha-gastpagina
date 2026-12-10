@@ -158,6 +158,8 @@ class RentalConfig:
     extra_guest: float = 0.0
     week_discount_pct: float = 0.0
     non_refundable: NonRefundable | None = None
+    # The site shows the breakdown (nights, cleaning, ...) or only the all-in total.
+    show_breakdown: bool = True
     origins: frozenset[str] = frozenset()
     # Periods sold on the own site first: platform blocks (not reservations) don't count.
     own_sale: tuple[tuple[date, date], ...] = ()
@@ -239,8 +241,9 @@ class RentalConfig:
 
         `totaal` is the flexible rate. Within BALANCE_DAYS of arrival there is one
         rate only (`volledig_vooraf`). Otherwise, with a non-refundable rate configured,
-        `tarieven` holds both; its discount covers the nights, the extra guests
-        and the cleaning, never the tourist tax.
+        `tarieven` holds both; its discount covers the nights and the extra guests.
+        The cleaning is always charged in full (it can be outsourced), and the
+        tourist tax is never discounted.
         """
         nights = [arrival + timedelta(days=i) for i in range((departure - arrival).days)]
         per_night = [self.night_price(day) for day in nights]
@@ -269,7 +272,7 @@ class RentalConfig:
             result["volledig_vooraf"] = True
         elif (rate := self.non_refundable) is not None:
             pct, early = rate.discount_pct(today)
-            off = round((lodging + extra - discount + self.cleaning) * pct / 100, 2)
+            off = round((lodging + extra - discount) * pct / 100, 2)
             result["tarieven"] = {
                 TARIFF_FLEXIBLE: {"totaal": total, "voorschot_pct": DEPOSIT_PCT},
                 TARIFF_NON_REFUNDABLE: {
@@ -412,6 +415,8 @@ _RENTAL = vol.Schema(
         vol.Optional("aankomstdagen"): [vol.In(WEEKDAYS)],
         vol.Optional("vertrekdagen"): [vol.In(WEEKDAYS)],
         vol.Optional("prijzen", default=dict): _PRICES,
+        # false: de site toont enkel de totaalprijs, alles inbegrepen.
+        vol.Optional("toon_opsplitsing", default=True): bool,
         # Websites elders (bv. https://hetzeemonster.be) die deze API mogen aanspreken.
         vol.Optional("websites", default=list): [vol.All(str, vol.Lower, vol.Match(_ORIGIN))],
         # Eerst via de eigen site verkopen: Airbnb-/Booking-blokkades tellen hier niet.
@@ -469,6 +474,7 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             extra_guest=prices["extra_gast_pn"],
             week_discount_pct=prices["weekkorting_pct"],
             non_refundable=non_refundable,
+            show_breakdown=data["toon_opsplitsing"],
             origins=frozenset(o.rstrip("/") for o in data["websites"]),
             own_sale=tuple(data["eigen_verkoop"]),
         ),
@@ -622,6 +628,7 @@ class Website:
             "tarieven": [TARIFF_FLEXIBLE, TARIFF_NON_REFUNDABLE]
             if config.non_refundable
             else [TARIFF_FLEXIBLE],
+            "toon_opsplitsing": config.show_breakdown,
             "inchecken": self.settings.check_in.strftime("%H:%M"),
             "uitchecken": self.settings.check_out.strftime("%H:%M"),
             **self._calendar(config, ranges, first, end),
