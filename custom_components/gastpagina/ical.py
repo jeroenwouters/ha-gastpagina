@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import re
 
 _ESCAPED = re.compile(r"\\([\\;,nN])")
@@ -141,6 +141,57 @@ def render(blocks: Iterable[Block], *, name: str, stamp: datetime) -> str:
             f"DTSTART;VALUE=DATE:{block.start:%Y%m%d}",
             f"DTEND;VALUE=DATE:{block.end:%Y%m%d}",
             "SUMMARY:Bezet",
+            "TRANSP:OPAQUE",
+            "END:VEVENT",
+        ]
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_fold(line) for line in lines) + "\r\n"
+
+
+@dataclass(frozen=True, slots=True)
+class AgendaItem:
+    """An event for the owner's private agenda feed."""
+
+    uid: str
+    summary: str
+    start: date | datetime
+    end: date | datetime
+    description: str = ""
+    tentative: bool = False
+
+
+def _when(name: str, value: date | datetime) -> str:
+    if isinstance(value, datetime):
+        return f"{name}:{value.astimezone(UTC):%Y%m%dT%H%M%SZ}"
+    return f"{name};VALUE=DATE:{value:%Y%m%d}"
+
+
+def render_agenda(items: Iterable[AgendaItem], *, name: str, stamp: datetime) -> str:
+    """The owner's read-only agenda: who stays when, without contact details."""
+    stamp_text = stamp.strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//gastpagina//agenda//NL",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        f"X-WR-CALNAME:{_escape(name)}",
+        "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
+        "X-PUBLISHED-TTL:PT15M",
+    ]
+    for item in items:
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{_escape(item.uid)}",
+            f"DTSTAMP:{stamp_text}",
+            _when("DTSTART", item.start),
+            _when("DTEND", item.end),
+            f"SUMMARY:{_escape(item.summary)}",
+        ]
+        if item.description:
+            lines.append(f"DESCRIPTION:{_escape(item.description)}")
+        lines += [
+            f"STATUS:{'TENTATIVE' if item.tentative else 'CONFIRMED'}",
             "TRANSP:OPAQUE",
             "END:VEVENT",
         ]

@@ -232,6 +232,19 @@ Requirements: `claude/gastpagina-boekingen-requirements.md` in het project.
 4. `gastpagina.sync_now` leest meteen in. Daarna toont `binary_sensor.gastpagina_feed_airbnb_ok`
    of het lukt.
 
+### Je eigen agenda op je telefoon
+
+`gastpagina.feed_links` geeft ook een link `agenda`
+(`…/api/gastpagina/agenda/<token>/gasten.ics`). Abonneer je daarop in je agenda-app
+(iPhone: Instellingen → Agenda → Accounts → Voeg account toe → Andere → *Voeg agenda-abonnement
+toe*; Google Agenda: *Andere agenda's* → *Via URL*). Je ziet elke boeking met naam, data, status
+(optie of bevestigd), kanaal, aantal personen en betaalstatus; nooit e-mail, telefoon of code.
+Blokkades van Airbnb/Booking staan er niet in. De agenda is alleen-lezen en ververst om de
+15 minuten tot enkele uren, afhankelijk van de app. Gebruik de link via `home.…` (de
+Cloudflare-regel op het hoofddomein laat dit pad niet door). Gelekt?
+`gastpagina.rotate_feed_token` met `kanaal: agenda` maakt een nieuwe link; zonder kanaal blijft
+de agenda-link ongemoeid.
+
 Wat de importer doet: een Airbnb-boeking wordt een afspraak *Airbnb - 4821* van 16:00 tot
 10:00 met `bron: airbnb`, `extern: …`, `tel4: …` en `reservatie: …`; de code komt er vanzelf
 bij. Gewijzigde data schuiven mee, de code blijft. Verdwijnt een toekomstige boeking uit de
@@ -483,6 +496,7 @@ kanalen, dus wanneer je Airbnb later openzet, zijn die nachten daar al dicht.
 De body van `aanvraag` is JSON, ook als `Content-Type: text/plain` (zo stuurt de site het, zodat de
 browser geen CORS-preflight doet). Sites onder `verhuur: websites:` krijgen CORS-headers.
 | GET | `/api/gastpagina/ical/<token>/<kanaal>.ics` | uitgaande feed (fout token → `404`) |
+| GET | `/api/gastpagina/agenda/<token>/gasten.ics` | eigen agenda-feed (fout token → `404`) |
 
 ## Testen
 
