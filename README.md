@@ -239,7 +239,10 @@ Requirements: `claude/gastpagina-boekingen-requirements.md` in het project.
 (iPhone: Instellingen → Agenda → Accounts → Voeg account toe → Andere → *Voeg agenda-abonnement
 toe*; Google Agenda: *Andere agenda's* → *Via URL*). Je ziet elke boeking met naam, data, status
 (optie of bevestigd), kanaal, aantal personen en betaalstatus; nooit e-mail, telefoon of code.
-Blokkades van Airbnb/Booking staan er niet in. De agenda is alleen-lezen en ververst om de
+Blokkades van Airbnb/Booking staan er niet in. Airbnb geeft geen gastnaam door: een Airbnb-boeking heet
+*Airbnb-gast (tel. …8782)*, met de reservatielink in de notities. Geef je de afspraak in de
+HA-kalender de naam van de gast (bv. *Jan Peeters*), dan blijft die staan en toont de agenda
+*Airbnb: Jan Peeters*. De agenda is alleen-lezen en ververst om de
 15 minuten tot enkele uren, afhankelijk van de app. Gebruik de link via `home.…` (de
 Cloudflare-regel op het hoofddomein laat dit pad niet door). Gelekt?
 `gastpagina.rotate_feed_token` met `kanaal: agenda` maakt een nieuwe link; zonder kanaal blijft

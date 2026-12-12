@@ -355,8 +355,9 @@ class ChannelHub:
         )
         if not meta_changed and not times_changed:
             return False
-        # The owner may have renamed the event; keep that unless it is still our default.
-        default = event.summary.startswith(label(event_source(current)))
+        # The owner may have renamed the event (e.g. to the guest's name); keep that
+        # unless it is still one of our default titles.
+        default = is_default_title(event.summary, event_source(current))
         await self.io.update(
             event,
             summary=wanted.summary if default else None,
@@ -488,7 +489,7 @@ def _sort_key(value: Any) -> datetime:
 def _agenda_item(event: Any, meta: dict[str, str]) -> ical.AgendaItem:
     """One calendar event for the agenda feed; only name, dates and booking status."""
     option = md.is_option(meta)
-    summary = event.summary.strip() or "Boeking"
+    summary = _agenda_title(event, meta, event_source(meta))
     if option:
         summary = f"Optie: {summary}"
     lines: list[str] = []
@@ -505,6 +506,9 @@ def _agenda_item(event: Any, meta: dict[str, str]) -> ical.AgendaItem:
         lines.append(paid)
     if amount := meta.get(md.AMOUNT, "").strip():
         lines.append(f"Bedrag: {amount}")
+    link = meta.get(md.RESERVATION, "").strip()
+    if link.startswith("https://"):
+        lines.append(f"Reservatie: {link}")
     key = booking_key(event)
     return ical.AgendaItem(
         uid=hashlib.sha256(f"agenda|{key}".encode()).hexdigest()[:24] + "@gastpagina",
@@ -513,7 +517,26 @@ def _agenda_item(event: Any, meta: dict[str, str]) -> ical.AgendaItem:
         end=event.end,
         description="\n".join(lines),
         tentative=option,
+        url=link if link.startswith("https://") else "",
     )
+
+
+def is_default_title(summary: str, source: str) -> bool:
+    """Whether the title is one the importer wrote (`Airbnb`, `Airbnb - 4821`, ...)."""
+    name = re.escape(label(source))
+    return re.fullmatch(rf"{name}( - (\d{{4}}|geblokkeerd))?", summary.strip()) is not None
+
+
+def _agenda_title(event: Any, meta: dict[str, str], source: str) -> str:
+    """Airbnb gives no guest name: say who it is as well as we can."""
+    summary = event.summary.strip()
+    if source != "airbnb":
+        return summary or "Boeking"
+    if is_default_title(summary, source):
+        phone = meta.get(md.PHONE4, "").strip()
+        return f"Airbnb-gast (tel. …{phone})" if phone else "Airbnb-gast"
+    # Renamed by the owner, e.g. to the guest's name.
+    return summary if summary.casefold().startswith("airbnb") else f"Airbnb: {summary}"
 
 
 def _feed_uid(key: str) -> str:

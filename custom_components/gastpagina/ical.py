@@ -158,6 +158,7 @@ class AgendaItem:
     end: date | datetime
     description: str = ""
     tentative: bool = False
+    url: str = ""
 
 
 def _when(name: str, value: date | datetime) -> str:
@@ -190,6 +191,8 @@ def render_agenda(items: Iterable[AgendaItem], *, name: str, stamp: datetime) ->
         ]
         if item.description:
             lines.append(f"DESCRIPTION:{_escape(item.description)}")
+        if item.url:
+            lines.append(f"URL:{item.url}")
         lines += [
             f"STATUS:{'TENTATIVE' if item.tentative else 'CONFIRMED'}",
             "TRANSP:OPAQUE",

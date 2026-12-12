@@ -402,6 +402,46 @@ async def test_agenda_feed_shows_stays_without_contact_details(
 
 
 @FEEDS
+async def test_agenda_names_airbnb_guests(
+    harness: Harness, aioclient_mock: AiohttpClientMocker
+) -> None:
+    serve(aioclient_mock)
+    link = "https://www.airbnb.com/hosting/reservations/details/HMPYMBEDWW"
+    harness.calendar.add(
+        uid="abnb-1",
+        summary="Airbnb - 8782",
+        start=datetime(2027, 1, 8, 16, 0, tzinfo=TZ),
+        end=datetime(2027, 1, 11, 10, 0, tzinfo=TZ),
+        code=None,
+        description=f"bron: airbnb\nextern: x@airbnb.com\ntel4: 8782\nreservatie: {link}",
+    )
+    harness.calendar.add(
+        uid="abnb-2",
+        summary="Jan Peeters",
+        start=datetime(2027, 2, 8, 16, 0, tzinfo=TZ),
+        end=datetime(2027, 2, 11, 10, 0, tzinfo=TZ),
+        code=None,
+        description="bron: airbnb\nextern: y@airbnb.com\ntel4: 1234",
+    )
+    url = (await links(harness))["agenda"]
+    text = (await (await harness.client.get(url[url.index("/api/") :])).text()).replace("\r\n ", "")
+    assert "SUMMARY:Airbnb-gast (tel. …8782)" in text
+    assert "SUMMARY:Airbnb: Jan Peeters" in text
+    assert f"URL:{link}" in text
+    assert f"Reservatie: {link}" in text
+
+
+def test_default_titles() -> None:
+    from custom_components.gastpagina.hub import is_default_title
+
+    assert is_default_title("Airbnb - 8782", "airbnb")
+    assert is_default_title("Airbnb", "airbnb")
+    assert is_default_title("Airbnb - geblokkeerd", "airbnb")
+    assert not is_default_title("Airbnb: Jan Peeters", "airbnb")
+    assert not is_default_title("Jan Peeters", "airbnb")
+
+
+@FEEDS
 async def test_agenda_token_is_separate(
     harness: Harness, aioclient_mock: AiohttpClientMocker
 ) -> None:
