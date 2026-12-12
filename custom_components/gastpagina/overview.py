@@ -91,6 +91,7 @@ def overview(runtime: GastRuntime) -> dict[str, Any]:
                     "telefoon": stay.meta.get(md.PHONE, ""),
                     "tarief": stay.meta.get(md.TARIFF, ""),
                     "bedrag": stay.meta.get(md.AMOUNT, ""),
+                    "babybedje": md.wants_cot(stay.meta),
                     "bericht": _message(stay.event.description),
                     "vervalt": _iso(requested + lifetime) if requested else None,
                 }
@@ -102,6 +103,7 @@ def overview(runtime: GastRuntime) -> dict[str, Any]:
                     **_stay(stay),
                     "bron": _SOURCE_LABEL.get(stay.source, stay.source.capitalize()),
                     "email": stay.meta.get(md.EMAIL, ""),
+                    "babybedje": md.wants_cot(stay.meta),
                     "betaling": state.as_dict() if state else None,
                     "annuleerbaar": payments.cancellable(stay),
                 }

@@ -551,6 +551,7 @@ REQUEST_SCHEMA = vol.Schema(
         vol.Required("aankomst"): _iso_date,
         vol.Required("vertrek"): _iso_date,
         vol.Optional("bericht", default=""): vol.All(str, vol.Length(max=1000)),
+        vol.Optional("babybedje", default=False): bool,
         vol.Optional("tarief", default=TARIFF_FLEXIBLE): vol.In(
             [TARIFF_FLEXIBLE, TARIFF_NON_REFUNDABLE]
         ),
@@ -817,6 +818,7 @@ class Website:
                     md.REQUESTED: dt_util.utcnow().isoformat(timespec="seconds"),
                     md.TARIFF: tariff,
                     md.AMOUNT: _amount(amount),
+                    md.COT: "ja" if body["babybedje"] else None,
                 },
             )
             try:
@@ -834,6 +836,7 @@ class Website:
                 "aankomst": start.isoformat(),
                 "vertrek": end.isoformat(),
                 "bericht": body["bericht"],
+                "babybedje": body["babybedje"],
                 "prijs": amount,
                 "tarief": tariff,
                 "vervalt": dt_util.as_local(expires).isoformat(),
@@ -844,6 +847,7 @@ class Website:
             f"{body['naam']}, {body['personen']} personen, {arrival:%d-%m-%Y} tot "
             f"{departure:%d-%m-%Y}, tarief {_TARIFF_LABEL[tariff]}"
             + (f" (€ {_amount(amount)})" if amount is not None else "")
+            + (", babybedje gevraagd" if body["babybedje"] else "")
             + ". Bevestigen of weigeren: open de afspraak in de kalender Gasten en zet in de "
             "beschrijving `status: bevestigd` of `status: geweigerd` (binnen een minuut verwerkt), "
             "of gebruik de acties gastpagina.bevestig / gastpagina.weiger.",
@@ -956,6 +960,7 @@ class Website:
             "vertrek": dt_util.as_local(stay.event.end_datetime_local).isoformat(),
             "tarief": stay.meta.get(md.TARIFF, ""),
             "bedrag": stay.meta.get(md.AMOUNT, ""),
+            "babybedje": md.wants_cot(stay.meta),
         }
 
     @staticmethod

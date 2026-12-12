@@ -31,6 +31,7 @@ PAID: Final = "betaald"  # website booking: voorschot or volledig (the owner mar
 DUE: Final = "termijn_tot"  # website booking: deadline the owner extended to
 REMINDED: Final = "herinnerd"  # website booking: deadline already reported as missed
 REASON: Final = "reden"  # website request: the owner's reason for declining (optional)
+COT: Final = "babybedje"  # website request: "ja" when the guest asked for the travel cot
 
 KEYS: Final = (
     SOURCE,
@@ -51,6 +52,7 @@ KEYS: Final = (
     PAID,
     DUE,
     REMINDED,
+    COT,
 )
 # Personal data, removed some weeks after the stay.
 PERSONAL: Final = (PHONE4, EMAIL, PHONE, RESERVATION)
@@ -145,3 +147,8 @@ def blocks(meta: Mapping[str, str]) -> bool:
 def has_code(description: str | None) -> bool:
     """Whether a `code:` line is present (any value)."""
     return code_value(description) is not None
+
+
+def wants_cot(meta: Mapping[str, str]) -> bool:
+    """The guest asked for the travel cot (`babybedje: ja`, also typed by the owner)."""
+    return meta.get(COT, "").strip().casefold() in {"ja", "yes", "true", "1", "x"}
