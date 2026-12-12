@@ -102,6 +102,8 @@ def payment(stay: occupancy.Stay, today: date) -> Payment | None:
         phase = PHASE_FULL if full else PHASE_DEPOSIT
         due = confirmed_day + PAY_WITHIN
         amount = total if total is None or full else round(total * DEPOSIT_SHARE, 2)
+    # Arriving sooner than that: everything before arrival (the day before, at the latest).
+    due = max(confirmed_day, min(due, stay.first - timedelta(days=1)))
     if extended := _date(stay.meta.get(md.DUE)):
         due = extended
     return Payment(total, full, paid, phase, amount, due, today > due)
