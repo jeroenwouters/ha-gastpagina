@@ -190,6 +190,7 @@ class GastpaginaCard extends HTMLElement {
       item.personen ? `${item.personen} pers.` : "",
       TARIFF[item.tarief] || item.tarief,
       euro(item.bedrag),
+      item.babybedje ? "babybedje" : "",
     ].filter(Boolean).join(" · ");
     let actions;
     if (asking === "bevestig") {
@@ -296,7 +297,8 @@ class GastpaginaCard extends HTMLElement {
     return h("div", { class: "stay" },
       h("div", { class: "stay-top" },
         h("div", {},
-          h("div", {}, item.naam, item.personen ? ` · ${item.personen} pers.` : ""),
+          h("div", {}, item.naam, item.personen ? ` · ${item.personen} pers.` : "",
+            item.babybedje ? " · babybedje" : ""),
           h("div", { class: "muted" }, range(item, true)),
           this._payment(item.betaling)),
         h("div", { style: "text-align:right; white-space:nowrap" },

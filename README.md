@@ -428,7 +428,8 @@ Voorbeeld: melding met knoppen bij een nieuwe aanvraag (pas `notify.mobile_app_�
         message: >-
           {{ trigger.event.data.personen }} pers., {{ as_datetime(trigger.event.data.aankomst).strftime('%d/%m') }}
           – {{ as_datetime(trigger.event.data.vertrek).strftime('%d/%m') }},
-          € {{ trigger.event.data.prijs }}. {{ trigger.event.data.bericht }}
+          € {{ trigger.event.data.prijs }}.{{ ' Babybedje.' if trigger.event.data.babybedje }}
+          {{ trigger.event.data.bericht }}
         data:
           actions:
             - action: "GP_OK|{{ trigger.event.data.naam }} (website)"
@@ -491,7 +492,7 @@ kanalen, dus wanneer je Airbnb later openzet, zijn die nachten daar al dicht.
 |---|---|---|
 | GET | `/api/gastpagina/beschikbaarheid?van=&tot=` | bezette nachten (alleen datums), de regels en per dag `dagen` (nacht vrij, kan je aankomen of waarom niet, welke `regels`) voor de kalender |
 | GET | `/api/gastpagina/prijs?aankomst=&vertrek=&personen=` | indicatieve prijs (met `tarieven` als niet-annuleerbaar aan staat) |
-| POST | `/api/gastpagina/aanvraag` | `naam, email, telefoon, personen, aankomst, vertrek, bericht, tarief` → `201` / `409 bezet` / `400` / `429` |
+| POST | `/api/gastpagina/aanvraag` | `naam, email, telefoon, personen, aankomst, vertrek, bericht, babybedje, tarief` → `201` / `409 bezet` / `400` / `429` |
 
 De body van `aanvraag` is JSON, ook als `Content-Type: text/plain` (zo stuurt de site het, zodat de
 browser geen CORS-preflight doet). Sites onder `verhuur: websites:` krijgen CORS-headers.

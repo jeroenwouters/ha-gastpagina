@@ -493,6 +493,7 @@
       naam: value("naam"), email: value("email"), telefoon: value("telefoon"),
       personen: Number(value("personen")), aankomst: value("aankomst"), vertrek: value("vertrek"),
       bericht: form.elements.bericht.value, website: form.elements.website.value,
+      babybedje: form.elements.babybedje.checked,
       tarief: rate
     };
     fetch(API + "aanvraag", {

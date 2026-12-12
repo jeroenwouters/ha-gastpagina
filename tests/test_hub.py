@@ -1432,3 +1432,42 @@ async def test_availability_gives_the_contact_email(harness: Harness) -> None:
     assert body["contact_email"] == "jeroen@hetzeemonster.be"
     page = await (await harness.client.get("/verhuur/")).text()
     assert page.count("data-email") == 2  # under the form and in the footer
+
+
+@SITE
+async def test_cot_request_reaches_calendar_events_and_card(
+    harness: Harness, hass_ws_client: Any
+) -> None:
+    requested = async_capture_events(harness.hass, EVENT_REQUEST)
+    confirmed = async_capture_events(harness.hass, EVENT_REQUEST_CONFIRMED)
+    status, _body = await ask(harness, babybedje=True)
+    assert status == 201
+    (event,) = options(harness)
+    assert md.read(event.description)[md.COT] == "ja"
+    assert requested[0].data["babybedje"] is True
+
+    await harness.tick(timedelta(seconds=61))
+    ws = await hass_ws_client(harness.hass)
+    await ws.send_json({"id": 1, "type": "gastpagina/overzicht"})
+    (request,) = (await ws.receive_json())["result"]["aanvragen"]
+    assert request["babybedje"] is True
+
+    await harness.hass.services.async_call(
+        DOMAIN, "bevestig", {"booking": request["uid"]}, blocking=True
+    )
+    assert confirmed[0].data["babybedje"] is True
+    await ws.send_json({"id": 2, "type": "gastpagina/overzicht"})
+    stays = (await ws.receive_json())["result"]["verblijven"]
+    assert [s["babybedje"] for s in stays if s["naam"] == "An Peeters"] == [True]
+
+
+@SITE
+async def test_no_cot_by_default(harness: Harness) -> None:
+    requested = async_capture_events(harness.hass, EVENT_REQUEST)
+    status, _body = await ask(harness)
+    assert status == 201
+    (event,) = options(harness)
+    assert md.COT not in md.read(event.description)
+    assert requested[0].data["babybedje"] is False
+    status, _body = await ask(harness, email="b@example.be", babybedje="graag")
+    assert status == 400
