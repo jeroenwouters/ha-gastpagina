@@ -295,13 +295,13 @@
       "fields": {
         "kanaal": {
           "name": "Kanaal",
-          "description": "airbnb of booking; leeg = allemaal."
+          "description": "airbnb, booking of agenda (je eigen agenda-link); leeg = alle platformen."
         }
       }
     },
     "feed_links": {
       "name": "Kalenderlinks tonen",
-      "description": "De links om in Airbnb en Booking.com te importeren."
+      "description": "De links om in Airbnb en Booking.com te importeren, plus je eigen agenda-link (agenda) voor je iPhone- of Google-agenda."
     },
     "betaal_qr": {
       "name": "Betaal-QR-code",

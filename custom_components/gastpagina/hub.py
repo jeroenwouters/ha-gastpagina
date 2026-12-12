@@ -46,6 +46,11 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 EXPORT_CHANNELS = ("airbnb", "booking")
+# The owner's private agenda feed (all stays, for a calendar app); not a channel.
+AGENDA = "agenda"
+AGENDA_PATH = f"/api/{DOMAIN}/agenda/{{token}}/gasten.ics"
+# How far back the agenda feed reaches.
+AGENDA_PAST = timedelta(days=90)
 LABELS = {"airbnb": "Airbnb", "booking": "Booking", "vrbo": "Vrbo"}
 CHANNEL_NAME = re.compile(r"[a-z][a-z0-9]{1,15}")
 
@@ -132,9 +137,9 @@ class ChannelHub:
         """Read the feed tokens; make the missing ones."""
         data = await self._store.async_load() or {}
         self.tokens = {k: v for k, v in data.get("tokens", {}).items() if isinstance(v, str)}
-        if any(channel not in self.tokens for channel in self.channels):
-            for channel in self.channels:
-                self.tokens.setdefault(channel, secrets.token_urlsafe(32))
+        if any(name not in self.tokens for name in (*self.channels, AGENDA)):
+            for name in (*self.channels, AGENDA):
+                self.tokens.setdefault(name, secrets.token_urlsafe(32))
             await self._save()
 
     async def _save(self) -> None:
@@ -149,22 +154,31 @@ class ChannelHub:
         return hmac.compare_digest(token.encode(), expected.encode())
 
     async def async_rotate(self, channel: str | None = None) -> list[str]:
-        """New token(s): the old feed URL stops working at once."""
+        """New token(s): the old feed URL stops working at once.
+
+        Without a channel all platform feeds rotate; the agenda only when named.
+        """
         rotated = [channel] if channel else self.channels
         for name in rotated:
-            if name not in self.channels:
+            if name not in self.channels and name != AGENDA:
                 raise KeyError(name)
             self.tokens[name] = secrets.token_urlsafe(32)
         await self._save()
         return rotated
 
     def paths(self) -> dict[str, str]:
-        """Feed path per channel (to paste into the platform, after the base URL)."""
-        return {
+        """Feed path per channel (to paste into the platform, after the base URL).
+
+        The `agenda` entry is the owner's own feed, for a calendar app.
+        """
+        found = {
             channel: f"/api/{DOMAIN}/ical/{self.tokens[channel]}/{channel}.ics"
             for channel in self.channels
             if channel in self.tokens
         }
+        if AGENDA in self.tokens:
+            found[AGENDA] = AGENDA_PATH.format(token=self.tokens[AGENDA])
+        return found
 
     # --- import ------------------------------------------------------------------
 
@@ -439,10 +453,67 @@ class ChannelHub:
         ]
         return ical.render(blocks, name=f"Gastpagina {label(channel)}", stamp=dt_util.utcnow())
 
+    async def async_render_agenda(self) -> str:
+        """The owner's agenda: every stay with name and status, no contact details.
+
+        Platform blocks are left out: they are dates, not guests (and Airbnb may
+        block most of a year).
+        """
+        now = dt_util.now()
+        _, until = occupancy.window(now)
+        items = [
+            _agenda_item(event, meta)
+            for event in await self.io.events(now - AGENDA_PAST, until)
+            if (meta := md.read(event.description)).get(md.KIND, "").casefold() != md.KIND_BLOCK
+        ]
+        items.sort(key=lambda i: (_sort_key(i.start), i.uid))
+        return ical.render_agenda(items, name="Gasten", stamp=dt_util.utcnow())
+
 
 def event_source(meta: dict[str, str]) -> str:
     """The `bron:` of an event."""
     return meta.get(md.SOURCE, "").casefold()
+
+
+_STATUS_TEXT = {"optie": "Optie (wacht op bevestiging)", "bevestigd": "Bevestigd"}
+_PAID_TEXT = {"voorschot": "Voorschot betaald", "volledig": "Volledig betaald"}
+
+
+def _sort_key(value: Any) -> datetime:
+    if isinstance(value, datetime):
+        return dt_util.as_utc(value)
+    return dt_util.as_utc(datetime.combine(value, time(), dt_util.get_default_time_zone()))
+
+
+def _agenda_item(event: Any, meta: dict[str, str]) -> ical.AgendaItem:
+    """One calendar event for the agenda feed; only name, dates and booking status."""
+    option = md.is_option(meta)
+    summary = event.summary.strip() or "Boeking"
+    if option:
+        summary = f"Optie: {summary}"
+    lines: list[str] = []
+    status = meta.get(md.STATUS, "").casefold()
+    if option:
+        lines.append(_STATUS_TEXT["optie"])
+    elif status in _STATUS_TEXT:
+        lines.append(_STATUS_TEXT[status])
+    if source := event_source(meta):
+        lines.append(f"Via: {label(source)}")
+    if guests := meta.get(md.GUESTS, "").strip():
+        lines.append(f"Personen: {guests}")
+    if paid := _PAID_TEXT.get(meta.get(md.PAID, "").casefold()):
+        lines.append(paid)
+    if amount := meta.get(md.AMOUNT, "").strip():
+        lines.append(f"Bedrag: {amount}")
+    key = booking_key(event)
+    return ical.AgendaItem(
+        uid=hashlib.sha256(f"agenda|{key}".encode()).hexdigest()[:24] + "@gastpagina",
+        summary=summary,
+        start=event.start,
+        end=event.end,
+        description="\n".join(lines),
+        tentative=option,
+    )
 
 
 def _feed_uid(key: str) -> str:

@@ -38,7 +38,7 @@ from custom_components.gastpagina.const import (
 )
 from custom_components.gastpagina.website import parse_rental
 
-from .conftest import DEVICES_YAML, TZ, Harness
+from .conftest import CODE, DEVICES_YAML, TITLE, TZ, Harness
 
 AIRBNB = "https://www.airbnb.be/calendar/ical/123.ics?s=geheim"
 BOOKING = "https://admin.booking.com/hotel/hoteladmin/ical.html?t=geheim"
@@ -349,6 +349,82 @@ async def test_wrong_token_and_rotation(
     assert (await harness.client.get(new[new.index("/api/") :])).status == 200
     # The other channel keeps its link.
     assert (await export(harness, "booking"))[0] == 200
+
+
+# --- agenda feed for the owner's calendar app ------------------------------------------------
+
+
+@FEEDS
+async def test_agenda_feed_shows_stays_without_contact_details(
+    harness: Harness, aioclient_mock: AiohttpClientMocker
+) -> None:
+    serve(aioclient_mock)
+    harness.calendar.add(
+        uid="optie-1",
+        summary="An Peeters (website)",
+        start=datetime(2027, 1, 8, 16, 0, tzinfo=TZ),
+        end=datetime(2027, 1, 11, 10, 0, tzinfo=TZ),
+        code=None,
+        description=(
+            "bron: website\nstatus: optie\npersonen: 2\nemail: an@example.be\n"
+            "telefoon: +32 470 12 34 56\nbedrag: 480"
+        ),
+    )
+    harness.calendar.add(
+        uid="blok-1",
+        summary="Airbnb (Not available)",
+        start=date(2027, 3, 1),
+        end=date(2027, 11, 12),
+        code=None,
+        description="bron: airbnb\nsoort: blokkade",
+    )
+    url = (await links(harness))["agenda"]
+    assert "/api/gastpagina/agenda/" in url
+    assert url.endswith("/gasten.ics")
+    resp = await harness.client.get(url[url.index("/api/") :])
+    assert resp.status == 200
+    assert resp.content_type == "text/calendar"
+    text = await resp.text()
+    unfolded = text.replace("\r\n ", "")
+    assert "X-WR-CALNAME:Gasten" in text
+    assert "SUMMARY:Optie: An Peeters (website)" in unfolded
+    assert "DTSTART:20270108T150000Z" in text
+    assert "DTEND:20270111T090000Z" in text
+    assert "STATUS:TENTATIVE" in text
+    assert "Personen: 2" in unfolded
+    assert "Via: Website" in unfolded
+    # Guest code of the stay that has one, but never contact details or codes.
+    assert f"SUMMARY:{TITLE}" in unfolded
+    for secret in ("an@example.be", "470", "code:", CODE):
+        assert secret not in unfolded
+    # Platform blocks are dates, not guests.
+    assert "Not available" not in unfolded
+
+
+@FEEDS
+async def test_agenda_token_is_separate(
+    harness: Harness, aioclient_mock: AiohttpClientMocker
+) -> None:
+    serve(aioclient_mock)
+    all_links = await links(harness)
+    airbnb_token = all_links["airbnb"].split("/")[-2]
+    agenda = all_links["agenda"]
+    agenda_path = agenda[agenda.index("/api/") :]
+    # A channel token does not open the agenda, nor does another file name.
+    wrong = f"/api/gastpagina/agenda/{airbnb_token}/gasten.ics"
+    assert (await harness.client.get(wrong)).status == 404
+    assert (await harness.client.get(agenda_path.replace("gasten.ics", "x.ics"))).status == 404
+    # Rotating all platform feeds keeps the agenda link; rotating `agenda` changes it.
+    await harness.hass.services.async_call(
+        DOMAIN, "rotate_feed_token", {}, blocking=True, return_response=True
+    )
+    assert (await harness.client.get(agenda_path)).status == 200
+    await harness.hass.services.async_call(
+        DOMAIN, "rotate_feed_token", {"kanaal": "agenda"}, blocking=True, return_response=True
+    )
+    assert (await harness.client.get(agenda_path)).status == 404
+    new = (await links(harness))["agenda"]
+    assert (await harness.client.get(new[new.index("/api/") :])).status == 200
 
 
 # --- website ------------------------------------------------------------------------------------
