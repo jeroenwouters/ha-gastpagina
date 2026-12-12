@@ -390,7 +390,7 @@ geblokkeerd in de feeds, maar er komt nog geen code. Je beslist met:
 
 **Betalingen.** Een bevestigde boeking van de website volgt het schema van de bevestigingsmail:
 flexibel 30 % binnen 7 dagen en de rest 6 weken voor aankomst; niet-annuleerbaar of bevestigd
-minder dan 7 weken voor aankomst: alles binnen 7 dagen. HA ziet je rekening niet, dus je duidt een
+minder dan 7 weken voor aankomst: alles binnen 7 dagen, en altijd uiterlijk de dag voor aankomst. HA ziet je rekening niet, dus je duidt een
 betaling aan met de knop **Betaald** op de kaart of `gastpagina.betaald` (`deel`: voorschot of
 volledig); in de afspraak komt `betaald:`. Is een termijn voorbij zonder betaling, dan komt één keer
 het event `gastpagina_betaling_te_laat` (naam, e-mail, `fase`, `bedrag`, `termijn`). Je beslist zelf:

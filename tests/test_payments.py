@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
+from homeassistant.components.calendar import CalendarEvent
 from homeassistant.exceptions import ServiceValidationError
 import pytest
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.gastpagina import metadata as md
 from custom_components.gastpagina.const import DOMAIN
-from custom_components.gastpagina.payments import EVENT_OWNER_CANCELLED, EVENT_PAYMENT_LATE
+from custom_components.gastpagina.occupancy import Stay
+from custom_components.gastpagina.payments import (
+    EVENT_OWNER_CANCELLED,
+    EVENT_PAYMENT_LATE,
+    payment,
+)
 
 from .conftest import Harness
 from .test_hub import SITE, ask
@@ -136,3 +142,38 @@ async def test_platform_bookings_are_not_cancelled_here(harness: Harness) -> Non
             DOMAIN, "annuleer", {"booking": "Airbnb - 1234"}, blocking=True
         )
     assert any(e.summary == "Airbnb - 1234" for e in harness.calendar.events)
+
+
+def _stay(first: str, confirmed: str, tariff: str = "flexibel") -> Any:
+    start = date.fromisoformat(first)
+    meta = {
+        "bron": "website",
+        "bevestigd_op": confirmed,
+        "bedrag": "378",
+        "tarief": tariff,
+    }
+    event = CalendarEvent(start=start, end=start + timedelta(days=2), summary=TITLE)
+    return Stay(event, meta, "k", start, start + timedelta(days=2))
+
+
+@pytest.mark.parametrize(
+    ("first", "confirmed", "phase", "due"),
+    [
+        # Arriving in 2 days, flexible tariff: all at once, before arrival.
+        ("2026-12-14", "2026-12-12T09:00:00+01:00", "volledig", "2026-12-13"),
+        # Arriving tomorrow: due today.
+        ("2026-12-13", "2026-12-12T09:00:00+01:00", "volledig", "2026-12-12"),
+        # Arriving in 4 weeks: all at once within 7 days.
+        ("2027-01-09", "2026-12-12T09:00:00+01:00", "volledig", "2026-12-19"),
+        # Far ahead: deposit within 7 days.
+        ("2027-06-01", "2026-12-12T09:00:00+01:00", "voorschot", "2026-12-19"),
+    ],
+)
+def test_due_before_arrival(first: str, confirmed: str, phase: str, due: str) -> None:
+    state = payment(_stay(first, confirmed), date(2026, 12, 12))
+    assert state is not None
+    assert state.phase == phase
+    assert state.due == date.fromisoformat(due)
+    assert not state.overdue
+    if phase == "volledig":
+        assert state.amount == 378
