@@ -295,13 +295,13 @@
       "fields": {
         "kanaal": {
           "name": "Channel",
-          "description": "airbnb or booking; empty = all."
+          "description": "airbnb, booking or agenda (your own calendar link); empty = all platforms."
         }
       }
     },
     "feed_links": {
       "name": "Show calendar links",
-      "description": "The links to import into Airbnb and Booking.com."
+      "description": "The links to import into Airbnb and Booking.com, plus your own agenda link (agenda) for a phone calendar."
     },
     "betaal_qr": {
       "name": "Payment QR code",

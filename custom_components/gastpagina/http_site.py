@@ -19,6 +19,7 @@ import voluptuous as vol
 
 from .calendar_io import CalendarUnavailable
 from .const import DOMAIN, SITE_DIR, SITE_URL
+from .hub import AGENDA
 from .runtime import GastRuntime
 from .website import REQUEST_SCHEMA, RequestError
 
@@ -70,6 +71,29 @@ class FeedView(_PublicView):
             content_type="text/calendar",
             charset="utf-8",
             headers={"Cache-Control": "no-cache"},
+        )
+
+
+class AgendaView(_PublicView):
+    """The owner's private agenda feed, for a calendar app (read-only)."""
+
+    url = "/api/gastpagina/agenda/{token}/{feed}"
+    name = "api:gastpagina:agenda"
+
+    async def get(self, request: web.Request, token: str, feed: str) -> web.Response:
+        """404 unless the token is the agenda's own."""
+        runtime = _runtime(request)
+        if runtime is None or feed != "gasten.ics" or not runtime.hub.token_ok(AGENDA, token):
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        try:
+            text = await runtime.hub.async_render_agenda()
+        except CalendarUnavailable:
+            return web.Response(status=HTTPStatus.SERVICE_UNAVAILABLE)
+        return web.Response(
+            text=text,
+            content_type="text/calendar",
+            charset="utf-8",
+            headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"},
         )
 
 
@@ -270,6 +294,7 @@ def _resolve(root: Path, path: str) -> Path | None:
 
 PUBLIC_VIEWS: Final = (
     FeedView,
+    AgendaView,
     AvailabilityView,
     PriceView,
     RequestView,
