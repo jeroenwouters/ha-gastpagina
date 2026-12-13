@@ -24,10 +24,11 @@ from .runtime import GastRuntime
 from .website import REQUEST_SCHEMA, RequestError
 
 _NO_STORE: Final = {"Cache-Control": "no-store"}
-_MAX_BODY: Final = 4096
+_MAX_BODY: Final = 8192
 CSP: Final = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-    "script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; "
+    "script-src 'self' https://challenges.cloudflare.com; font-src 'self'; "
+    "frame-src https://challenges.cloudflare.com; connect-src 'self'; object-src 'none'; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 _SITE_HEADERS: Final = {
@@ -203,7 +204,9 @@ class RequestView(_WebsiteView):
                 {"error": "ongeldig", "veld": field}, HTTPStatus.BAD_REQUEST, request
             )
         try:
-            result = await runtime.website.async_request(body, request.remote or "unknown")
+            result = await runtime.website.async_request(
+                body, request.remote or "unknown", request.headers.get("CF-IPCountry")
+            )
         except RequestError as err:
             return self._reply(err.reply(), err.status, request)
         await runtime.async_calendar_changed()

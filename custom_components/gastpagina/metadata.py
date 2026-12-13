@@ -32,6 +32,8 @@ DUE: Final = "termijn_tot"  # website booking: deadline the owner extended to
 REMINDED: Final = "herinnerd"  # website booking: deadline already reported as missed
 REASON: Final = "reden"  # website request: the owner's reason for declining (optional)
 COT: Final = "babybedje"  # website request: "ja" when the guest asked for the travel cot
+COUNTRY: Final = "land"  # website request: the visitor's country, as Cloudflare saw it
+WARNINGS: Final = "let_op"  # website request: warning signs, separated by ";"
 
 KEYS: Final = (
     SOURCE,
@@ -53,6 +55,8 @@ KEYS: Final = (
     DUE,
     REMINDED,
     COT,
+    COUNTRY,
+    WARNINGS,
 )
 # Personal data, removed some weeks after the stay.
 PERSONAL: Final = (PHONE4, EMAIL, PHONE, RESERVATION)

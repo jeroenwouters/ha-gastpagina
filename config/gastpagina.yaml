@@ -84,6 +84,10 @@ verhuur:
   toon_opsplitsing: false   # website toont enkel de totaalprijs, alles inbegrepen
   contact_email: jeroen@hetzeemonster.be   # op de website, voor wie liever mailt
   contact_whatsapp: "+32 451 06 50 27"   # chatknop op de website (WhatsApp Business)
+  # Cloudflare Turnstile tegen spam (Cloudflare → Turnstile → Add widget):
+  # turnstile:
+  #   site_key: 0x4AAAAAAA...
+  #   secret: !secret turnstile_secret
   # aankomstdagen: [vr, za, ma]   # optioneel, voor het hele jaar; een seizoen kan het overschrijven
   # vertrekdagen: [vr, zo, ma]    # idem
   # Prijzen kan je ook in Home Assistant zelf instellen (zijbalk: Prijzen); die gaan dan voor.

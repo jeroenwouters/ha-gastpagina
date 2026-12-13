@@ -48,6 +48,11 @@ function expires(iso) {
   return `vervalt over ${Math.max(1, Math.round(ms / 60000))} min`;
 }
 
+function warnings(item) {
+  const notes = item.let_op || [];
+  return notes.length ? h("div", { class: "warn" }, `⚠ Let op: ${notes.join(" · ")}`) : null;
+}
+
 function euro(value) {
   const n = Number(value);
   if (!value || Number.isNaN(n)) return "";
@@ -85,6 +90,7 @@ const STYLE = `
   .stay-top { display: flex; justify-content: space-between; gap: 8px; }
   .stay .actions { margin-top: 8px; }
   .paid { color: var(--success-color, #43a047); font-size: .9em; margin-top: 2px; }
+  .warn { color: var(--warning-color, #e65100); font-size: .9em; margin-top: 4px; font-weight: 500; }
   .late { color: var(--error-color, #db4437); font-size: .9em; margin-top: 2px; font-weight: 500; }
   .stay .muted + .muted { font-size: .9em; }
   button.small { padding: 4px 12px; font-size: .9em; }
@@ -230,6 +236,7 @@ class GastpaginaCard extends HTMLElement {
         item.email && h("a", { href: `mailto:${item.email}` }, item.email),
         item.email && item.telefoon && " · ",
         item.telefoon && h("a", { href: `tel:${item.telefoon}` }, item.telefoon)),
+      warnings(item),
       item.bericht && h("div", { class: "msg" }, item.bericht),
       h("div", { class: "actions" }, actions),
     );
@@ -244,7 +251,8 @@ class GastpaginaCard extends HTMLElement {
     if (pay.te_laat) {
       return h("div", { class: "late" }, `⚠ ${what}${amount} niet ontvangen (termijn ${due})`);
     }
-    return h("div", { class: "muted" }, `${what}${amount} te betalen tegen ${due}`);
+    return h("div", { class: "muted" },
+      `${what}${amount} te betalen tegen ${due} · code werkt pas na volledige betaling`);
   }
 
   _stayActions(item) {
@@ -300,7 +308,8 @@ class GastpaginaCard extends HTMLElement {
           h("div", {}, item.naam, item.personen ? ` · ${item.personen} pers.` : "",
             item.babybedje ? " · babybedje" : ""),
           h("div", { class: "muted" }, range(item, true)),
-          this._payment(item.betaling)),
+          this._payment(item.betaling),
+          warnings(item)),
         h("div", { style: "text-align:right; white-space:nowrap" },
           item.bron && h("span", { class: "badge" }, item.bron),
           h("div", { class: "muted" }, fmtTime.format(new Date(item.aankomst))))),

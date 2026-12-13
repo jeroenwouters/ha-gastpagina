@@ -103,6 +103,7 @@
   var form = document.getElementById("aanvraag");
   if (!form) { spots(); return; }
   var info = null, priced = false, sending = false;
+  var captcha = null, captchaToken = ""; // Cloudflare Turnstile, when verhuur: turnstile is set
   var submit = form.querySelector("[data-submit]");
   var msgDates = form.querySelector('[data-msg="datums"]');
   var msgForm = form.querySelector('[data-msg="form"]');
@@ -121,6 +122,7 @@
     datums: "Kies een vertrek na je aankomst.",
     te_veel_aanvragen: "Er staat al een aanvraag van jou open, of er kwamen net te veel aanvragen binnen. Probeer het later opnieuw of mail ons.",
     niet_beschikbaar: "Boeken lukt nu even niet online. Probeer het later opnieuw of mail ons.",
+    controle: "De controle tegen spam lukte niet. Probeer het opnieuw, of mail ons.",
     geen_prijs: "Voor die periode hebben we nog geen prijs. Stuur gerust een aanvraag."
   };
   var FIELDS = { naam: "Vul je naam in.", email: "Kijk je e-mailadres na.", telefoon: "Kijk je telefoonnummer na." };
@@ -167,6 +169,7 @@
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (data) {
       info = data;
+      if (data.turnstile) loadCaptcha(data.turnstile);
       if (data.contact_email) { // the address set in verhuur: contact_email
         document.querySelectorAll("[data-email]").forEach(function (a) {
           a.href = "mailto:" + data.contact_email;
@@ -483,9 +486,39 @@
       .then(function () { if (mine === asked) submit.disabled = false; });
   }
 
+  function loadCaptcha(siteKey) {
+    var box = document.createElement("div");
+    box.setAttribute("data-turnstile", "");
+    box.style.minHeight = "0";
+    submit.parentNode.insertBefore(box, submit);
+    var script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.onload = function () {
+      captcha = window.turnstile.render(box, {
+        sitekey: siteKey,
+        language: "nl",
+        appearance: "interaction-only",
+        callback: function (token) { captchaToken = token; },
+        "expired-callback": function () { captchaToken = ""; },
+        "error-callback": function () { captchaToken = ""; }
+      });
+    };
+    document.head.appendChild(script);
+  }
+
+  function resetCaptcha() {
+    captchaToken = "";
+    if (captcha !== null && window.turnstile) window.turnstile.reset(captcha);
+  }
+
   function send() {
     var missing = ["naam", "email", "telefoon"].filter(function (n) { return !form.elements[n].checkValidity() || !value(n); });
     if (missing.length) { say(msgForm, FIELDS[missing[0]], "fout"); form.elements[missing[0]].focus(); return; }
+    if (info && info.turnstile && !captchaToken) {
+      say(msgForm, "Nog even: we controleren of je geen robot bent. Probeer zo opnieuw.");
+      return;
+    }
     sending = true;
     submit.disabled = true;
     say(msgForm, "Even geduld…");
@@ -494,7 +527,8 @@
       personen: Number(value("personen")), aankomst: value("aankomst"), vertrek: value("vertrek"),
       bericht: form.elements.bericht.value, website: form.elements.website.value,
       babybedje: form.elements.babybedje.checked,
-      tarief: rate
+      tarief: rate,
+      turnstile: captchaToken
     };
     fetch(API + "aanvraag", {
       method: "POST",
@@ -514,12 +548,13 @@
           form.appendChild(h); form.appendChild(p);
           return;
         }
+        resetCaptcha(); // a token works only once
         var b = res.body || {};
         if (b.veld && FIELDS[b.veld]) say(msgForm, FIELDS[b.veld], "fout");
         else say(msgForm, errorText(b), "fout");
         if (b.error === "bezet") { reset(); say(msgDates, ERRORS.bezet, "fout"); }
       })
-      .catch(function () { say(msgForm, ERRORS.niet_beschikbaar, "fout"); })
+      .catch(function () { resetCaptcha(); say(msgForm, ERRORS.niet_beschikbaar, "fout"); })
       .then(function () { sending = false; submit.disabled = false; });
   }
 

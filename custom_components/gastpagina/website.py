@@ -11,16 +11,19 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+import logging
 import re
 from typing import Any, Final
 
+import aiohttp
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from . import metadata as md, occupancy
+from . import metadata as md, occupancy, risk
 from .calendar_io import CalendarIO, CalendarUnavailable
 from .const import (
     DOMAIN,
@@ -36,6 +39,9 @@ from .const import (
     REQUESTS_PER_IP_HOUR,
 )
 from .devices import Problem
+
+_LOGGER = logging.getLogger(__name__)
+TURNSTILE_VERIFY: Final = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
 WEEKDAYS = ("ma", "di", "wo", "do", "vr", "za", "zo")
 _MONTH_DAY = re.compile(r"(\d{2})-(\d{2})")
@@ -167,6 +173,9 @@ class RentalConfig:
     origins: frozenset[str] = frozenset()
     # Periods sold on the own site first: platform blocks (not reservations) don't count.
     own_sale: tuple[tuple[date, date], ...] = ()
+    # Cloudflare Turnstile on the request form: the public site key and the secret.
+    turnstile_site_key: str | None = None
+    turnstile_secret: str | None = field(default=None, repr=False)
 
     def busy(self, all_stays: list[occupancy.Stay]) -> list[tuple[date, date]]:
         """Merged ranges of nights the website can't sell.
@@ -445,6 +454,11 @@ _RENTAL = vol.Schema(
         vol.Optional("websites", default=list): [vol.All(str, vol.Lower, vol.Match(_ORIGIN))],
         # Eerst via de eigen site verkopen: Airbnb-/Booking-blokkades tellen hier niet.
         vol.Optional("eigen_verkoop", default=list): [_PERIOD],
+        # Cloudflare Turnstile tegen spam: sleutels uit het Cloudflare-dashboard.
+        vol.Optional("turnstile"): {
+            vol.Required("site_key"): vol.All(str, vol.Strip, vol.Length(min=10, max=100)),
+            vol.Required("secret"): vol.All(str, vol.Strip, vol.Length(min=10, max=200)),
+        },
     }
 )
 
@@ -503,6 +517,8 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             contact_whatsapp=data.get("contact_whatsapp"),
             origins=frozenset(o.rstrip("/") for o in data["websites"]),
             own_sale=tuple(data["eigen_verkoop"]),
+            turnstile_site_key=(data.get("turnstile") or {}).get("site_key"),
+            turnstile_secret=(data.get("turnstile") or {}).get("secret"),
         ),
         [],
     )
@@ -557,6 +573,8 @@ REQUEST_SCHEMA = vol.Schema(
         ),
         # Honeypot: hidden on the page, so only bots fill it in.
         vol.Optional("website", default=""): vol.All(str, vol.Length(max=200)),
+        # Cloudflare Turnstile token, when the site uses it.
+        vol.Optional("turnstile", default=""): vol.All(str, vol.Length(max=4096)),
     }
 )
 
@@ -658,6 +676,7 @@ class Website:
             "toon_opsplitsing": config.show_breakdown,
             "contact_email": config.contact_email,
             "contact_whatsapp": config.contact_whatsapp,
+            "turnstile": config.turnstile_site_key,
             "inchecken": self.settings.check_in.strftime("%H:%M"),
             "uitchecken": self.settings.check_out.strftime("%H:%M"),
             **self._calendar(config, ranges, first, end),
@@ -770,13 +789,19 @@ class Website:
 
     # --- requests ----------------------------------------------------------------------------
 
-    async def async_request(self, body: dict[str, Any], ip: str) -> dict[str, Any]:
-        """Turn a validated request into an option; raises RequestError."""
+    async def async_request(
+        self, body: dict[str, Any], ip: str, country: str | None = None
+    ) -> dict[str, Any]:
+        """Turn a validated request into an option; raises RequestError.
+
+        `country` is Cloudflare's CF-IPCountry header, when the site runs behind it.
+        """
         now = dt_util.now()
         if body["website"]:
             return {"status": md.STATUS_OPTION}  # a bot: pretend it worked
         if not self._limiter.allow(ip, now):
             raise RequestError("te_veel_aanvragen", 429)
+        checked = await self._async_turnstile(body["turnstile"], ip)
         arrival, departure = body["aankomst"], body["vertrek"]
         tariff = body["tarief"]
         self._check_stay(arrival, departure, body["personen"])
@@ -793,6 +818,14 @@ class Website:
         start = datetime.combine(arrival, self.settings.check_in, tz)
         end = datetime.combine(departure, self.settings.check_out, tz)
         email = body["email"].casefold()
+        country = (country or "").strip().upper()[:2] or None
+        if country is not None and not country.isalnum():
+            country = None
+        notes = risk.warnings(
+            email=email, phone=body["telefoon"], arrival=arrival, today=now.date(), country=country
+        )
+        if checked is None:
+            notes.append("spamcontrole niet bereikbaar")
         async with self.io.lock:
             try:
                 all_stays = await self._stays()
@@ -819,6 +852,8 @@ class Website:
                     md.TARIFF: tariff,
                     md.AMOUNT: _amount(amount),
                     md.COT: "ja" if body["babybedje"] else None,
+                    md.COUNTRY: country,
+                    md.WARNINGS: "; ".join(notes) or None,
                 },
             )
             try:
@@ -837,6 +872,8 @@ class Website:
                 "vertrek": end.isoformat(),
                 "bericht": body["bericht"],
                 "babybedje": body["babybedje"],
+                "land": country or "",
+                "let_op": "; ".join(notes),
                 "prijs": amount,
                 "tarief": tariff,
                 "vervalt": dt_util.as_local(expires).isoformat(),
@@ -848,6 +885,7 @@ class Website:
             f"{departure:%d-%m-%Y}, tarief {_TARIFF_LABEL[tariff]}"
             + (f" (€ {_amount(amount)})" if amount is not None else "")
             + (", babybedje gevraagd" if body["babybedje"] else "")
+            + (f". ⚠ Let op: {'; '.join(notes)}" if notes else "")
             + ". Bevestigen of weigeren: open de afspraak in de kalender Gasten en zet in de "
             "beschrijving `status: bevestigd` of `status: geweigerd` (binnen een minuut verwerkt), "
             "of gebruik de acties gastpagina.bevestig / gastpagina.weiger.",
@@ -861,6 +899,34 @@ class Website:
             "tarief": tariff,
             "bedrag": amount,
         }
+
+    async def _async_turnstile(self, token: str, ip: str) -> bool | None:
+        """Check the Turnstile token with Cloudflare; raises RequestError when it fails.
+
+        True: passed (or Turnstile is off). None: Cloudflare could not be reached; the
+        request goes through with a warning rather than losing a real guest.
+        """
+        secret = self.config.turnstile_secret
+        if not secret:
+            return True
+        if not token:
+            raise RequestError("controle")
+        data = {"secret": secret, "response": token}
+        if ip and ip != "unknown":
+            data["remoteip"] = ip
+        try:
+            async with async_get_clientsession(self.hass).post(
+                TURNSTILE_VERIFY, data=data, timeout=aiohttp.ClientTimeout(total=10)
+            ) as resp:
+                result = await resp.json(content_type=None)
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.warning("Turnstile could not be checked: %s", err)
+            return None
+        if not isinstance(result, dict) or result.get("success") is not True:
+            codes = result.get("error-codes") if isinstance(result, dict) else None
+            _LOGGER.info("Turnstile refused a request: %s", codes)
+            raise RequestError("controle")
+        return True
 
     async def _find_option(self, query: str) -> occupancy.Stay:
         wanted = query.strip().casefold()
