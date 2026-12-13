@@ -334,6 +334,24 @@ blijft het adres staan dat in de HTML staat.
 "chat met ons via WhatsApp" onder het formulier en onderaan naar `wa.me/<nummer>` gaan, met een
 vooringevuld bericht. Zonder deze instelling blijft het nummer staan dat in de HTML staat.
 
+**Spam en oplichters.** Het formulier heeft een verborgen lokveld (bots vullen het in en krijgen
+een nep-"gelukt"), een limiet van 3 aanvragen per uur per IP en 20 per dag, en max. 1 open
+aanvraag per e-mailadres. Daarbovenop:
+
+- *Cloudflare Turnstile* (gratis). Maak in Cloudflare (Turnstile → Add widget, domeinen
+  `hetzeemonster.be` en `home.hetzeemonster.be`, modus Managed) een widget en zet
+  `verhuur: turnstile: { site_key: 0x4…, secret: !secret turnstile_secret }`. De site toont
+  dan een controle (meestal onzichtbaar) en Home Assistant laat elke aanvraag nakijken bij
+  Cloudflare. Is Cloudflare onbereikbaar, dan komt de aanvraag toch door, met een waarschuwing.
+- *Waarschuwingen.* Bij elke aanvraag noteert de hub `land:` (het land van de bezoeker volgens
+  Cloudflare, header `CF-IPCountry`) en zo nodig `let_op:`: last minute (aankomst binnen 3 dagen),
+  wegwerp-mailadres, telefoonnummer uit een ander land dan de bezoeker, bezoeker uit een
+  ongewoon land of via Tor. Ze staan op de kaart, in de melding en in het event
+  (`let_op`, `land`). Er wordt niets geweigerd: jij beslist.
+- *Code pas na betaling.* De code van een boeking via de website werkt pas als ze volledig
+  betaald is (`betaald: volledig`, knop Betaald op de kaart). Wie boekt en niet betaalt, komt
+  niet binnen. Boekingen van Airbnb/Booking en die je zelf intikt, werken zoals voorheen.
+
 **Enkel de totaalprijs.** Met `verhuur: toon_opsplitsing: false` toont de website alleen
 "Totaal voor N nachten, alles inbegrepen" (en per tarief het totaal), zonder de rijen voor
 verblijf, extra gasten en schoonmaak. De API, de aanvraag en de kalender houden de details.

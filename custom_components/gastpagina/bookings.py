@@ -72,6 +72,20 @@ def with_code(description: str | None, code: str) -> str:
     return f"{text}\ncode: {code}" if text else f"code: {code}"
 
 
+def awaits_payment(description: str | None) -> bool:
+    """A website booking that is not fully paid yet: its code does not work.
+
+    Someone who books through the website and never pays should not get in; the
+    owner marks the payment (card button or `gastpagina.betaald`) and the code works.
+    """
+    from . import metadata as md  # noqa: PLC0415 - metadata imports this module
+
+    meta = md.read(description)
+    if meta.get(md.SOURCE, "").strip().casefold() != "website" or md.is_option(meta):
+        return False
+    return meta.get(md.PAID, "").strip().casefold() != "volledig"
+
+
 def booking_key(event: CalendarEvent) -> str:
     """Opaque, stable id for a booking (the calendar uid, hashed)."""
     source = f"{event.uid or ''}|{event.recurrence_id or ''}"
@@ -199,7 +213,7 @@ class BookingIndex:
         candidates: list[Booking] = []
         for event in events:
             code = extract_code(event.description)
-            if code is None:
+            if code is None or awaits_payment(event.description):
                 continue
             key = booking_key(event)
             if len(code) < self.min_length:

@@ -17,7 +17,7 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.util import dt as dt_util
-from homeassistant.util.yaml import load_yaml
+from homeassistant.util.yaml import Secrets, load_yaml
 
 from . import occupancy
 from .autocodes import CodeFiller, CodeSettings
@@ -77,7 +77,8 @@ type GastConfigEntry = ConfigEntry[GastRuntime]
 
 
 def _read_file(path: Path) -> Any:
-    return load_yaml(path)
+    # !secret works as in configuration.yaml (secrets.yaml next to it).
+    return load_yaml(path, Secrets(path.parent))
 
 
 def _time(value: Any, default: str) -> time:

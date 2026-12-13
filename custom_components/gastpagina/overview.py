@@ -93,6 +93,7 @@ def overview(runtime: GastRuntime) -> dict[str, Any]:
                     "bedrag": stay.meta.get(md.AMOUNT, ""),
                     "babybedje": md.wants_cot(stay.meta),
                     "bericht": _message(stay.event.description),
+                    "let_op": _warnings(stay),
                     "vervalt": _iso(requested + lifetime) if requested else None,
                 }
             )
@@ -105,6 +106,7 @@ def overview(runtime: GastRuntime) -> dict[str, Any]:
                     "email": stay.meta.get(md.EMAIL, ""),
                     "babybedje": md.wants_cot(stay.meta),
                     "betaling": state.as_dict() if state else None,
+                    "let_op": _warnings(stay),
                     "annuleerbaar": payments.cancellable(stay),
                 }
             )
@@ -132,3 +134,8 @@ def _message(description: str | None) -> str:
     """The guest's message: the `> ` lines the website wrote."""
     lines = [line[2:] for line in (description or "").splitlines() if line.startswith("> ")]
     return "\n".join(lines)
+
+
+def _warnings(stay: occupancy.Stay) -> list[str]:
+    """The warning signs noted when the request came in."""
+    return [n.strip() for n in stay.meta.get(md.WARNINGS, "").split(";") if n.strip()]
