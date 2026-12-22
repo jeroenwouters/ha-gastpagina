@@ -268,7 +268,9 @@ def ws_calendar(
 
     Per day: `d` date, `p` night price (weekend surcharge included; None = no price),
     `s` index of the season that sets it (None = standard price), `m` minimum nights
-    for a stay starting that day, `b` the night is taken (booking or block).
+    for a stay starting that day, `b` the night is taken (booking or block), `a` the
+    discount in % of the first promotion that covers the night, whether or not it
+    can be booked today (absent when none does).
     """
     if (runtime := _runtime(hass, connection, msg)) is None:
         return
@@ -293,15 +295,16 @@ def ws_calendar(
     day = first
     while day < end:
         season = next((i for i, x in enumerate(config.seasons) if x.covers(day)), None)
-        days.append(
-            {
-                "d": day.isoformat(),
-                "p": config.night_price(day),
-                "s": season,
-                "m": config.min_nights_for(day, today),
-                "b": any(a <= day < b for a, b in busy),
-            }
-        )
+        entry: dict[str, Any] = {
+            "d": day.isoformat(),
+            "p": config.night_price(day),
+            "s": season,
+            "m": config.min_nights_for(day, today),
+            "b": any(a <= day < b for a, b in busy),
+        }
+        if (promo := next((x for x in config.promotions if x.covers(day)), None)) is not None:
+            entry["a"] = promo.pct
+        days.append(entry)
         day += timedelta(days=1)
     names = [
         raw.get("naam") or " tot ".join(x.labels())

@@ -402,6 +402,26 @@ het tarief en het bedrag komen als `tarief:` en `bedrag:` in de afspraak en in d
 deze sectie blijft alles zoals voorheen. Annuleringen en betalingen regel je zelf; de
 integratie bewaart alleen de keuze.
 
+**Acties.** Een tijdelijke korting op de nachtprijs, bv. tijdens Airbnb Days. Ze geldt voor
+boekingen gemaakt tussen `boeken_van` en `boeken_tot` (beide inbegrepen) en voor de nachten in
+`verblijf`; `nachten` beperkt tot weekdagen van de nacht (zo–do = midweek). Ze gaat vanzelf aan
+en uit. Schoonmaak, extra gasten en toeristenbelasting krijgen geen actiekorting; de korting
+niet-annuleerbaar komt bovenop wat overblijft. Instellen kan ook op de pagina Prijzen.
+
+```yaml
+acties:
+  - naam: Airbnb Days
+    korting_pct: 15
+    boeken_van: "2027-01-11"
+    boeken_tot: "2027-01-24"
+    verblijf:
+      - { van: "2027-05-18", tot: "2027-06-30", nachten: [zo, ma, di, wo, do] }
+      - { van: "2027-07-01", tot: "2027-07-09" }
+```
+
+De prijs-API geeft dan `actiekorting` en `actie` (de naam); een aanvraag krijgt `actie:` in de
+afspraak.
+
 Geen scripts, lettertypes of widgets van derden toevoegen: de site draait op hetzelfde adres
 als HA. `/verhuur/` stuurt een strikte Content-Security-Policy mee.
 

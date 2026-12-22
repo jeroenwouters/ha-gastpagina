@@ -1243,6 +1243,70 @@ def test_cleaning_never_discounted() -> None:
     assert rates["niet_annuleerbaar"]["totaal"] == 200 - 20 + 50
 
 
+PROMO = {
+    "naam": "Airbnb Days",
+    "korting_pct": 15,
+    "boeken_van": "2027-01-11",
+    "boeken_tot": "2027-01-24",
+    "verblijf": [
+        {"van": "2027-05-18", "tot": "2027-06-30", "nachten": ["zo", "ma", "di", "wo", "do"]},
+        {"van": "2027-07-01", "tot": "2027-07-09"},
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("today", "off"),
+    [
+        (date(2027, 1, 10), 0),  # not yet
+        (date(2027, 1, 11), 45),  # first day: Mon-Wed nights of 100, 15 % each
+        (date(2027, 1, 24), 45),  # last day still counts
+        (date(2027, 1, 25), 0),  # over
+    ],
+)
+def test_promotion_booking_window(today: date, off: float) -> None:
+    config, problems = parse_rental({"prijzen": {**NON_REFUNDABLE, "acties": [PROMO]}})
+    assert problems == []
+    price = config.quote(date(2027, 5, 24), date(2027, 5, 27), 2, today)
+    assert price.get("actiekorting", 0) == off
+    assert price.get("actie") == ("Airbnb Days" if off else None)
+    assert price["totaal"] == 300 - off + 50 + 12
+
+
+def test_promotion_only_on_its_nights() -> None:
+    """Midweek nights only: Friday and Saturday nights keep their price; the rest on top."""
+    prices = {**NON_REFUNDABLE, "extra_gast_pn": 0, "toeristenbelasting_pp_pn": 0}
+    config, _ = parse_rental({"prijzen": {**prices, "acties": [PROMO]}})
+    today = date(2027, 1, 15)
+    # Thu 2027-06-03 to Mon 06-07: nights Thu, Fri, Sat, Sun -> Thu and Sun discounted.
+    price = config.quote(date(2027, 6, 3), date(2027, 6, 7), 2, today)
+    assert price["actiekorting"] == 30
+    assert price["totaal"] == 400 - 30 + 50
+    # The non-refundable discount comes on top of what is left of the nights.
+    nr = price["tarieven"]["niet_annuleerbaar"]
+    assert nr["korting"] == 37  # 10 % of 370
+    assert nr["totaal"] == 400 - 30 - 37 + 50
+    # 1-9 July: every night, weekend included; 10 July is outside.
+    price = config.quote(date(2027, 7, 8), date(2027, 7, 11), 2, today)
+    assert price["actiekorting"] == 30
+
+
+@pytest.mark.parametrize(
+    "promo",
+    [
+        {**PROMO, "verblijf": []},
+        {**PROMO, "korting_pct": 0},
+        {**PROMO, "boeken_van": "2027-01-25"},
+        {**PROMO, "verblijf": [{"van": "2027-06-30", "tot": "2027-06-01"}]},
+        {**PROMO, "verblijf": [{"van": "06-01", "tot": "06-30"}]},
+    ],
+)
+def test_promotion_invalid(promo: dict[str, Any]) -> None:
+    config, problems = parse_rental({"prijzen": {"standaard": 90, "acties": [promo]}})
+    assert not config.enabled
+    assert [p.issue_id for p in problems] == ["rental_invalid"]
+
+
 @pytest.mark.parametrize(("raw", "shown"), [(None, True), (True, True), (False, False)])
 def test_show_breakdown_setting(raw: bool | None, shown: bool) -> None:
     data: dict[str, Any] = {"prijzen": {"standaard": 90}}
