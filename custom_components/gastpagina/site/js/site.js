@@ -49,7 +49,7 @@
     bad: [
       { n: "Badkamer · 1/3", src: "img/badkamer-1.jpg", alt: "Waskom voor terracotta tegels en een verlichte ronde spiegel", cap: "Wastafel" },
       { n: "Badkamer · 2/3", src: "img/badkamer-2.jpg", alt: "Badkamer met waskom en inloopdouche", cap: "Wastafel en douche" },
-      { n: "Badkamer · 3/3", src: "img/badkamer-3.jpg", alt: "Inloopdouche", cap: "De inloopdouche" }
+      { n: "Badkamer · 3/3", src: "img/badkamer-3.jpg", alt: "Inloopdouche", cap: "De douche" }
     ]
   };
   var viewer = document.querySelector(".zm-viewer");
