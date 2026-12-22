@@ -171,7 +171,7 @@ textarea.zm-input{padding:12px 14px;min-height:96px;resize:vertical}
 .zm-day.is-out{visibility:visible;color:#B5BEC3;cursor:default}
 .zm-day.is-hover,.zm-day.is-in{background:#F4C9BB;border-color:#F4C9BB;color:#1E2A34;text-decoration:none}
 .zm-day.is-start,.zm-day.is-end{background:#E07A5F;border-color:#E07A5F;color:#1E2A34;text-decoration:none}
-.zm-cal-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px 18px;font-size:14px;line-height:1.35;color:#2F3D49}
+.zm-cal-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 18px;font-size:14px;line-height:1.35;color:#2F3D49}
 .zm-cal-legend>span{display:flex;align-items:center;gap:10px}
 .zm-cal-legend>[hidden]{display:none}
 .zm-cal-legend i{flex:none;box-sizing:border-box;width:22px;height:22px;border-width:1.5px;border-style:solid;border-radius:6px}

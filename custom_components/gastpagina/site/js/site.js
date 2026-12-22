@@ -247,7 +247,7 @@
       '<button type="button" class="zm-cal-nav" data-cal="next" aria-label="Volgende maand">›</button></div>' +
       '<div class="zm-cal-months" data-cal="months"></div></div>' +
       '<div class="zm-cal-legend" aria-hidden="true"><span><i class="lg-can"></i><span data-cal="can"></span></span>' +
-      '<span><i class="lg-no"></i><span data-cal="no"></span></span><span><i class="lg-busy"></i>Al bezet</span>' +
+      '<span><i class="lg-no"></i><span data-cal="no"></span></span><span><i class="lg-busy"></i>Bezet</span>' +
       '<span data-cal="mine"><i class="lg-sel"></i>Jouw verblijf</span></div>' +
       '<div class="zm-cal-foot"><button type="button" class="zm-cal-link" data-cal="clear">Data wissen</button></div>';
     var grid = form.querySelector(".zm-form-grid");
@@ -353,8 +353,8 @@
         b.classList.toggle("is-empty", !day && name !== step);
         if (name === step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
       });
-      part("can").textContent = step === "vertrek" ? "Op deze dag kun je vertrekken" : "Op deze dag kun je aankomen";
-      part("no").textContent = step === "vertrek" ? "Op deze dag kun je niet vertrekken" : "Vrij, maar je kunt er niet aankomen";
+      part("can").textContent = step === "vertrek" ? "Vertrek mogelijk" : "Aankomst mogelijk";
+      part("no").textContent = step === "vertrek" ? "Geen vertrek" : "Geen aankomst";
       part("mine").hidden = !start;
       part("clear").hidden = !start;
     }
