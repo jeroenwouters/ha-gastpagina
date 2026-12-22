@@ -47,7 +47,7 @@
       { n: "Slaapruimte · 3/3", src: "img/slaapruimte-3.jpg", alt: "Stapelbed met de smalle binnenruit ernaast", cap: "Geen raam naar buiten." }
     ],
     bad: [
-      { n: "Badkamer · 1/3", src: "img/badkamer-1.jpg", alt: "Waskom voor terracotta tegels en een verlichte ronde spiegel", cap: "De ronde spiegel" },
+      { n: "Badkamer · 1/3", src: "img/badkamer-1.jpg", alt: "Waskom voor terracotta tegels en een verlichte ronde spiegel", cap: "Wastafel" },
       { n: "Badkamer · 2/3", src: "img/badkamer-2.jpg", alt: "Badkamer met waskom en inloopdouche", cap: "Waskom en douche" },
       { n: "Badkamer · 3/3", src: "img/badkamer-3.jpg", alt: "Inloopdouche", cap: "De inloopdouche" }
     ]
