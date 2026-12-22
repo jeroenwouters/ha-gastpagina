@@ -33,7 +33,7 @@
       { n: "05", src: "img/tafel-keuken.jpg", alt: "Keukenboog met de gedekte eettafel", cap: "Aan tafel, met de keuken erbij" },
       { n: "06", src: "img/kookeiland.jpg", alt: "Het eiken kookeiland onder de boog", cap: "Het kookeiland" },
       { n: "03", src: "img/zithoek.jpg", alt: "Leren bank, oranje fauteuil en een eiken salontafel", cap: "De zithoek" },
-      { n: "08", src: "img/tv-duin.jpg", alt: "Bank voor een tv met een duinbeeld", cap: "Het duin staat op de tv. Niet achter het raam." },
+      { n: "08", src: "img/tv-duin.jpg", alt: "Bank voor een tv met een duinbeeld", cap: "Smart tv voor eigen streamingdiensten" },
       { n: "02", src: "img/leefruimte.jpg", alt: "Overzicht van de leefruimte met eettafel en zithoek", cap: "De leefruimte in één keer" }
     ],
     slaap: [
