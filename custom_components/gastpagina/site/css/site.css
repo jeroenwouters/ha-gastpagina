@@ -162,19 +162,21 @@ textarea.zm-input{padding:12px 14px;min-height:96px;resize:vertical}
 .zm-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .zm-cal-wd{text-align:center;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5E6A73;padding-bottom:4px}
 .zm-day{height:44px;min-width:0;border:1.5px solid transparent;border-radius:10px;font:600 15px "Instrument Sans",system-ui,sans-serif;color:#2F3D49;background:transparent;cursor:pointer;padding:0}
-.zm-day.is-can{background:#FFFFFF;border-color:#2F3D49}
-@media (hover:hover){.zm-day.is-can:hover{background:#F4C9BB}}
-.zm-day.is-no,.zm-day.is-busy{color:#7C878E;font-weight:500}
-.zm-day.is-busy{text-decoration:line-through}
+.zm-day.is-can,.lg-can{background:#CFE6D8;border-color:#4E8A6B}
+@media (hover:hover){.zm-day.is-can:hover{background:#B5D8C3}}
+.zm-day.is-no{color:#5E6A73;font-weight:500}
+.zm-day.is-no,.lg-no{background:#FFFFFF;border-color:rgba(47,61,73,.18)}
+.zm-day.is-busy{color:#6B6660;font-weight:500;text-decoration:line-through}
+.zm-day.is-busy,.lg-busy{background:repeating-linear-gradient(135deg,#D8CFC5 0 4px,#E9E2DA 4px 8px)}
 .zm-day.is-out{visibility:visible;color:#B5BEC3;cursor:default}
 .zm-day.is-hover,.zm-day.is-in{background:#F4C9BB;border-color:#F4C9BB;color:#1E2A34;text-decoration:none}
 .zm-day.is-start,.zm-day.is-end{background:#E07A5F;border-color:#E07A5F;color:#1E2A34;text-decoration:none}
-.zm-cal-legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:#3B4954}
-.zm-cal-legend span{display:inline-flex;align-items:center;gap:6px}
-.zm-cal-legend i{display:inline-block;width:14px;height:14px;border-radius:4px}
-.lg-free{background:#FFFFFF;border:1.5px solid #2F3D49}
-.zm-cal-legend .lg-no,.zm-cal-legend .lg-busy{width:auto;height:auto;font-style:normal;color:#7C878E}
-.lg-busy{text-decoration:line-through}
+.zm-cal-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px 18px;font-size:14px;line-height:1.35;color:#2F3D49}
+.zm-cal-legend>span{display:flex;align-items:center;gap:10px}
+.zm-cal-legend>[hidden]{display:none}
+.zm-cal-legend i{flex:none;box-sizing:border-box;width:22px;height:22px;border-width:1.5px;border-style:solid;border-radius:6px}
+.lg-sel,.lg-busy{border-color:transparent}
+.lg-sel{background:#E07A5F}
 .zm-cal-foot{display:flex;flex-wrap:wrap;gap:8px 20px}
 .zm-cal-foot [hidden]{display:none}
 .zm-cal-link{padding:0;border:0;background:none;color:#2F3D49;font:600 15px "Instrument Sans",system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
