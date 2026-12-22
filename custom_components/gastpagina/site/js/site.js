@@ -132,6 +132,7 @@
     niet_annuleerbaar: { name: "Niet-annuleerbaar", text: "Je betaalt alles in één keer bij de boeking, aan de laagste prijs. Annuleren of verzetten kan bij dit tarief niet." }
   };
   var rate = "flexibel";
+  var missingDates = null; // set by the calendar
 
   function dayList(days) {
     var names = days.map(function (d) { return DAYS[d] || d; });
@@ -214,84 +215,161 @@
 
   function shortDay(s) {
     var d = new Date(iso2utc(s));
-    return WD[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()].slice(0, 3);
+    return WD[d.getUTCDay()] + " " + d.getUTCDate() + " " + (d.getUTCMonth() === 2 ? "mrt" : MONTHS[d.getUTCMonth()].slice(0, 3));
   }
+
+  /* How long: the guest picks a kind of stay and then only the arrival day, or both days
+     themselves. `day` is the fixed arrival weekday; a weekend grows to the minimum stay. */
+  var STAYS = {
+    weekend: { name: "Weekend", sub: "vanaf vrijdag", one: "weekend", day: "vr", nights: function (min) { return min <= 3 ? Math.max(2, min) : 0; } },
+    midweek: { name: "Midweek", sub: "ma tot vr", one: "midweek", day: "ma", nights: function (min) { return min <= 4 ? 4 : 0; } },
+    week: { name: "Week", sub: "7 nachten", one: "week", nights: function (min) { return min <= 7 ? 7 : 0; } },
+    zelf: { name: "Zelf kiezen", sub: "vrije data" }
+  };
 
   function calendar(data) {
     var days = data.dagen, first = data.van, count = days.nacht_vrij.length;
     var start = null, end = null, view = first.slice(0, 7);
+    var kind = "zelf", step = "aankomst"; // step: aankomst, vertrek, or "" once both are known
     var box = document.createElement("div");
     box.className = "zm-cal";
     box.innerHTML =
-      '<div class="zm-cal-head"><button type="button" class="zm-cal-nav" data-cal="prev" aria-label="Vorige maand">‹</button>' +
+      '<fieldset class="zm-stays"><legend>Hoe lang blijf je?</legend><div>' + Object.keys(STAYS).map(function (k) {
+        return '<label class="zm-stay"><input type="radio" name="duur" value="' + k + '"' + (k === kind ? " checked" : "") + ">" +
+          "<strong>" + STAYS[k].name + "</strong><span>" + STAYS[k].sub + "</span></label>";
+      }).join("") + "</div></fieldset>" +
+      '<div class="zm-dates">' + ["aankomst", "vertrek"].map(function (k) {
+        return '<button type="button" class="zm-date" data-date="' + k + '"><span>' + (k === "aankomst" ? "Aankomst" : "Vertrek") +
+          "</span><strong></strong></button>";
+      }).join("") + "</div>" +
+      '<p class="zm-cal-tip" data-cal="tip" aria-live="polite"></p>' +
+      '<div class="zm-cal-body"><div class="zm-cal-head"><button type="button" class="zm-cal-nav" data-cal="prev" aria-label="Vorige maand">‹</button>' +
       '<button type="button" class="zm-cal-nav" data-cal="next" aria-label="Volgende maand">›</button></div>' +
-      '<div class="zm-cal-months" data-cal="months"></div>' +
-      '<div class="zm-cal-legend" aria-hidden="true"><span><i class="lg-free"></i>Vrij</span><span><i class="lg-busy"></i>Bezet</span>' +
-      '<span><i class="lg-no"></i>Geen aankomst die dag</span><span><i class="lg-sel"></i>Jouw verblijf</span></div>' +
-      '<div class="zm-cal-foot"><button type="button" class="zm-cal-link" data-cal="first" hidden></button></div>' +
-      '<div class="zm-cal-sel" data-cal="sel" hidden><span data-cal="seltext"></span>' +
-      '<button type="button" class="zm-cal-clear" data-cal="clear">✕ Data wissen</button></div>';
+      '<div class="zm-cal-months" data-cal="months"></div></div>' +
+      '<div class="zm-cal-legend" aria-hidden="true"><span><i class="lg-can"></i><span data-cal="can"></span></span>' +
+      '<span><i class="lg-busy"></i>Bezet</span><span><i class="lg-no"></i><span data-cal="no"></span></span>' +
+      '<span data-cal="mine"><i class="lg-sel"></i>Jouw verblijf</span></div>' +
+      '<div class="zm-cal-foot"><button type="button" class="zm-cal-link" data-cal="clear">Data wissen</button></div>';
     var grid = form.querySelector(".zm-form-grid");
     grid.parentNode.insertBefore(box, grid);
     [form.elements.aankomst, form.elements.vertrek].forEach(function (input) {
       input.closest("label").hidden = true;
     });
     grid.classList.add("zm-form-grid-1");
-    var months = box.querySelector('[data-cal="months"]');
-    var firstFree = null;
-    for (var k = 0; k < count; k++) if (days.aankomst[k] === "") { firstFree = addDays(first, k); break; }
+    function part(name) { return box.querySelector('[data-cal="' + name + '"]'); }
+    var months = part("months"), tip = part("tip");
 
     function idx(s) { return diff(first, s); }
     function rule(s) { return data.regels[days.regel[idx(s)]]; }
     function nightFree(s) { var i = idx(s); return i >= 0 && i < count && days.nacht_vrij[i] === "1"; }
-    /* Why a departure on `d` does not work for the chosen arrival, or "" if it does. */
-    function departWhy(d) {
-      var r = rule(start), n = diff(start, d);
-      for (var i = 0; i < n; i++) if (!nightFree(addDays(start, i))) return "Er zit een bezette nacht tussen. Kies een vroeger vertrek of een andere aankomst.";
-      if (n < r.min_nachten) return "Vanaf " + nice(start) + " blijf je minstens " + r.min_nachten + " nachten.";
+    function canArrive(s) { var i = idx(s); return i >= 0 && i < count && days.aankomst[i] === ""; }
+    function blocked(a, b) {
+      for (var d = a; d < b; d = addDays(d, 1)) if (!nightFree(d)) return true;
+      return false;
+    }
+    /* Why a stay from `a` to `b` does not work, or "" if it does. */
+    function departWhy(a, b) {
+      var r = rule(a), n = diff(a, b);
+      if (blocked(a, b)) return "Er zit een bezette nacht tussen. Kies een vroeger vertrek of een andere aankomst.";
+      if (n < r.min_nachten) return "Vanaf " + nice(a) + " blijf je minstens " + r.min_nachten + " nachten.";
       if (n > 60) return "Voor een verblijf van meer dan 60 nachten mail je ons best even.";
-      if (r.vertrekdagen && r.vertrekdagen.indexOf(weekday(d)) < 0) return "In die periode vertrek je op " + dayList(r.vertrekdagen) + ".";
+      if (r.vertrekdagen && r.vertrekdagen.indexOf(weekday(b)) < 0) return "In die periode vertrek je op " + dayList(r.vertrekdagen) + ".";
       return "";
+    }
+    /* The departure of the chosen kind of stay when it starts on `s`, or null if it does not fit. */
+    function fixedEnd(s) {
+      var k = STAYS[kind];
+      if (!k.nights || !canArrive(s) || (k.day && weekday(s) !== k.day)) return null;
+      var n = k.nights(rule(s).min_nachten), b = n && addDays(s, n);
+      return b && departWhy(s, b) === "" ? b : null;
+    }
+    function selectable(d) {
+      if (kind !== "zelf") return !!fixedEnd(d);
+      if (step === "vertrek") return d > start && departWhy(start, d) === "";
+      return canArrive(d);
     }
     function arriveWhy(s) {
-      var i = idx(s), why = days.aankomst[i], r = rule(s);
+      var why = days.aankomst[idx(s)], r = rule(s), k = STAYS[kind];
       if (why === "bezet") return "De nacht van " + nice(s) + " is al bezet.";
-      if (why === "aankomstdag") return "In die periode kom je aan op " + dayList(r.aankomstdagen || []) + (r.min_nachten >= 7 ? " en verblijf je per week." : ".");
       if (why === "te_laat") return ERRORS.te_laat;
+      if (k.day && weekday(s) !== k.day) return "Een " + k.one + " start op " + DAYS[k.day] + ". Andere dagen? Kies ‘Zelf kiezen’.";
+      if (why === "aankomstdag") return "In die periode kom je aan op " + dayList(r.aankomstdagen || []) + (r.min_nachten >= 7 ? " en verblijf je per week." : ".");
+      if (k.nights && !k.nights(r.min_nachten)) return "In die periode blijf je minstens " + r.min_nachten + " nachten. Kies een langer verblijf.";
       if (why === "te_kort") return "Vanaf " + nice(s) + " past geen verblijf van " + r.min_nachten + " nachten meer" +
         (r.vertrekdagen ? " met vertrek op " + dayList(r.vertrekdagen) : "") + " vóór de volgende bezette nacht.";
+      if (k.nights) return "Vanaf " + nice(s) + " past er geen " + k.one + ". Kies een andere dag of ‘Zelf kiezen’.";
       return "";
     }
+    function visible(d) { return d.slice(0, 7) >= view && d.slice(0, 7) <= monthAdd(view, perView() - 1); }
+    /* The first day a stay of this kind can start, from the shown month on. */
+    function firstArrival() {
+      var from = view + "-01";
+      for (var i = Math.max(0, idx(from)); i < count; i++) {
+        var d = addDays(first, i);
+        if (kind === "zelf" ? canArrive(d) : fixedEnd(d)) return d;
+      }
+      return null;
+    }
+    /* Fixed arrival days that hold in the shown months, e.g. ["za"] in summer. */
+    function fixedDays() {
+      for (var i = 0; i < count; i++) {
+        if (days.aankomst[i] === "aankomstdag" && visible(addDays(first, i))) return data.regels[days.regel[i]].aankomstdagen;
+      }
+      return null;
+    }
     function hint() {
-      if (!start) {
-        say(msgDates, "Kies je aankomstdag in de kalender.");
-      } else if (!end) {
-        var r = rule(start), t = "Aankomst " + nice(start) + ". Kies nu je vertrekdag: minstens " + r.min_nachten + " nachten";
-        if (r.vertrekdagen) t += ", vertrek op " + dayList(r.vertrekdagen);
-        say(msgDates, t + ".");
-      } else {
+      var k = STAYS[kind], r;
+      tip.textContent = "";
+      if (step === "") {
         var n = diff(start, end);
-        say(msgDates, nice(start) + " tot " + nice(end) + ", " + n + (n === 1 ? " nacht" : " nachten") + ". Even de prijs berekenen…", "ok");
+        say(tip, n + (n === 1 ? " nacht" : " nachten") + " gekozen. De prijs staat onder de kalender.", "ok");
+      } else if (step === "vertrek") {
+        r = rule(start);
+        say(tip, "Tik nu op je vertrekdag. Je blijft minstens " + r.min_nachten + (r.min_nachten === 1 ? " nacht" : " nachten") +
+          (r.vertrekdagen ? " en vertrekt op " + dayList(r.vertrekdagen) : "") + ".");
+      } else {
+        var next = firstArrival(), fixed = kind === "zelf" && fixedDays();
+        if (next && visible(next)) {
+          say(tip, k.day ? "Tik op de " + DAYS[k.day] + " dat je aankomt." : "Tik op de dag dat je aankomt." +
+            (fixed ? " In sommige weken kan dat alleen op " + dayList(fixed) + "." : ""));
+        } else {
+          say(tip, (kind === "zelf" ? "Hier kun je niet aankomen. " : "Hier is geen " + k.one + " vrij. ") + (next ? "" : "Probeer een vroegere maand of een andere duur."));
+          if (next) {
+            var jump = document.createElement("button");
+            jump.type = "button";
+            jump.className = "zm-cal-link";
+            jump.textContent = "Ga naar " + nice(next) + " →";
+            jump.addEventListener("click", function () { view = next.slice(0, 7); draw(); });
+            tip.appendChild(jump);
+          }
+        }
       }
     }
-    function links() {
-      box.querySelector('[data-cal="sel"]').hidden = !start;
-      if (start) {
-        box.querySelector('[data-cal="seltext"]').textContent = end
-          ? "Jouw verblijf: " + shortDay(start) + " – " + shortDay(end)
-          : "Aankomst: " + shortDay(start) + ", kies je vertrek";
-      }
-      var jump = box.querySelector('[data-cal="first"]');
-      var visible = firstFree && firstFree.slice(0, 7) >= view && firstFree.slice(0, 7) <= monthAdd(view, perView() - 1);
-      jump.hidden = !firstFree || !!start || visible;
-      if (firstFree) jump.textContent = "Eerste vrije aankomst: " + nice(firstFree) + " →";
+    function fields() {
+      box.querySelectorAll("[data-date]").forEach(function (b) {
+        var name = b.getAttribute("data-date"), day = name === "aankomst" ? start : end;
+        b.lastChild.textContent = day ? shortDay(day) : name === step ? "Kies een dag" : kind === "zelf" ? "Daarna" : "Volgt vanzelf";
+        b.classList.toggle("is-active", name === step);
+        b.classList.toggle("is-empty", !day && name !== step);
+        if (name === step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+      });
+      part("can").textContent = step === "vertrek" ? "Vertrek mogelijk" : "Aankomst mogelijk";
+      part("no").textContent = step === "vertrek" ? "Geen vertrek" : "Geen aankomst";
+      part("mine").hidden = !start;
+      part("clear").hidden = !start;
     }
-    function setDates() {
-      form.elements.aankomst.value = start || "";
-      form.elements.vertrek.value = end || "";
+    /* Dates changed: pass them to the form and ask the price once both are known. */
+    function setDates(a, b) {
+      start = a; end = b;
+      step = !a ? "aankomst" : b ? "" : "vertrek";
+      form.elements.aankomst.value = a || "";
+      form.elements.vertrek.value = b || "";
       reset();
-      hint();
-      if (start && end) showPrice(false);
+      asked++; // a price still on its way is for the old dates
+      submit.disabled = false;
+      say(msgDates, "");
+      draw();
+      if (a && b) showPrice(false);
     }
     function monthAdd(ym, n) {
       var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n;
@@ -302,6 +380,7 @@
     var lastMonth = addDays(first, count).slice(0, 7);
 
     function draw() {
+      var active = document.activeElement, focused = months.contains(active) ? active.getAttribute("data-day") : null;
       months.textContent = "";
       for (var m = 0; m < perView(); m++) {
         var ym = monthAdd(view, m);
@@ -311,7 +390,6 @@
         title.className = "zm-cal-title";
         title.textContent = MONTHS[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4);
         table.className = "zm-cal-grid";
-        table.setAttribute("role", "grid");
         ["ma", "di", "wo", "do", "vr", "za", "zo"].forEach(function (w) {
           var h = document.createElement("span"); h.className = "zm-cal-wd"; h.textContent = w; table.appendChild(h);
         });
@@ -321,9 +399,12 @@
         wrap.appendChild(title); wrap.appendChild(table);
         months.appendChild(wrap);
       }
-      box.querySelector('[data-cal="prev"]').disabled = view <= first.slice(0, 7);
-      box.querySelector('[data-cal="next"]').disabled = monthAdd(view, perView() - 1) >= lastMonth;
-      links();
+      part("prev").disabled = view <= first.slice(0, 7);
+      part("next").disabled = monthAdd(view, perView() - 1) >= lastMonth;
+      fields();
+      hint();
+      var again = focused && months.querySelector('[data-day="' + focused + '"]');
+      if (again) again.focus({ preventScroll: true }); // redrawn: keep the keyboard where it was
     }
     function cell(d) {
       var b = document.createElement("button"), i = idx(d);
@@ -332,54 +413,82 @@
       b.className = "zm-day";
       b.setAttribute("data-day", d);
       if (i < 0 || i > count) { b.disabled = true; b.className += " is-out"; return b; }
-      var label = nice(d), state;
-      if (i === count) state = "is-no";
-      else if (!nightFree(d)) { state = "is-busy"; label += ", bezet"; }
-      else if (days.aankomst[i] !== "") { state = "is-no"; label += ", vrij, geen aankomst"; }
-      else { state = "is-free"; label += ", vrij"; }
-      b.className += " " + state;
-      if (start && end && d >= start && d <= end) b.className += d === start ? " is-start" : d === end ? " is-end" : " is-in";
-      else if (start && !end && d === start) b.className += " is-start";
-      else if (start && !end && d > start && departWhy(d) === "") { b.className += " is-depart"; label += ", vertrek mogelijk"; }
+      var label = nice(d);
+      if (selectable(d)) { b.className += " is-can"; label += step === "vertrek" ? ", vertrek kan" : ", aankomst kan"; }
+      else if (i < count && !nightFree(d)) { b.className += " is-busy"; label += ", bezet"; }
+      else { b.className += " is-no"; label += step === "vertrek" ? ", geen vertrek" : ", geen aankomst"; }
+      if (d === start) { b.className += " is-start"; label = nice(d) + ", je aankomst"; }
+      else if (d === end) { b.className += " is-end"; label = nice(d) + ", je vertrek"; }
+      else if (end && d > start && d < end) b.className += " is-in";
       b.setAttribute("aria-label", label);
       b.setAttribute("aria-pressed", start && (d === start || d === end) ? "true" : "false");
       return b;
     }
     function pick(d) {
-      if (start && !end && d === start) { start = null; setDates(); draw(); return; }
-      if (start && end) { start = end = null; }
-      if (start && !end && d > start) {
-        var why = departWhy(d);
-        if (why === "") { end = d; setDates(); draw(); return; }
-        say(msgDates, why, "fout");
-        return;
+      var why;
+      if (kind === "zelf" && step === "vertrek" && d > start) {
+        why = departWhy(start, d);
+        if (why === "") { setDates(start, d); return; }
+        // Past a busy night only a new arrival makes sense; otherwise say what is wrong.
+        if (!blocked(start, d) || !canArrive(d)) { draw(); say(tip, why, "fout"); return; }
       }
+      if (step === "vertrek" && d === start) { setDates(null, null); return; }
       if (idx(d) >= count) return;
-      var no = arriveWhy(d);
-      if (no) { say(msgDates, no, "fout"); return; }
-      start = d; end = null;
-      setDates(); draw();
+      if (kind !== "zelf" ? !fixedEnd(d) : !canArrive(d)) { draw(); say(tip, arriveWhy(d), "fout"); return; }
+      if (kind !== "zelf") { setDates(d, fixedEnd(d)); return; }
+      // Only the arrival changes: keep the departure when it still fits.
+      var keep = step === "aankomst" && end && d < end && departWhy(d, end) === "";
+      setDates(d, keep ? end : null);
     }
     months.addEventListener("click", function (e) {
       var b = e.target.closest("[data-day]");
       if (b && !b.disabled) pick(b.getAttribute("data-day"));
     });
-    months.addEventListener("mouseover", function (e) {
-      if (!start || end) return;
-      var b = e.target.closest("[data-day]"), over = b && b.getAttribute("data-day");
+    /* Show the stay a click would give. */
+    function preview(e) {
+      var b = e.target.closest("[data-day]"), over = b && b.getAttribute("data-day"), a = null, z = null;
+      if (step && over && !b.disabled && selectable(over)) {
+        if (kind !== "zelf") { a = over; z = fixedEnd(over); }
+        else if (step === "vertrek") { a = start; z = over; }
+      }
       months.querySelectorAll("[data-day]").forEach(function (c) {
         var d = c.getAttribute("data-day");
-        c.classList.toggle("is-hover", !!over && over > start && d > start && d <= over && departWhy(over) === "");
+        c.classList.toggle("is-hover", !!a && d >= a && d <= z);
+      });
+    }
+    if (window.matchMedia("(hover: hover)").matches) {
+      months.addEventListener("mouseover", preview);
+      months.addEventListener("mouseleave", preview);
+    }
+    box.querySelectorAll('[name="duur"]').forEach(function (input) {
+      input.addEventListener("change", function () {
+        if (!input.checked) return;
+        kind = input.value;
+        if (kind === "zelf") { draw(); return; } // dates already chosen stay
+        var b = start && fixedEnd(start);
+        setDates(b ? start : null, b || null);
       });
     });
-    box.querySelector('[data-cal="prev"]').addEventListener("click", function () { view = monthAdd(view, -1); draw(); });
-    box.querySelector('[data-cal="next"]').addEventListener("click", function () { view = monthAdd(view, 1); draw(); });
-    box.querySelector('[data-cal="clear"]').addEventListener("click", function () { start = end = null; setDates(); draw(); });
-    box.querySelector('[data-cal="first"]').addEventListener("click", function () { view = firstFree.slice(0, 7); draw(); });
+    box.querySelector('[data-date="aankomst"]').addEventListener("click", function () { step = "aankomst"; draw(); });
+    box.querySelector('[data-date="vertrek"]').addEventListener("click", function () {
+      if (!start) { draw(); say(tip, "Kies eerst je aankomstdag.", "fout"); return; }
+      kind = "zelf"; // another departure than the fixed one
+      box.querySelector('[name="duur"][value="zelf"]').checked = true;
+      step = "vertrek";
+      draw();
+    });
+    part("prev").addEventListener("click", function () { view = monthAdd(view, -1); draw(); });
+    part("next").addEventListener("click", function () { view = monthAdd(view, 1); draw(); });
+    part("clear").addEventListener("click", function () { setDates(null, null); });
     var shown = perView();
     window.addEventListener("resize", function () { if (perView() !== shown) { shown = perView(); draw(); } });
     draw();
-    hint();
+    /* For the rest of the form: point at the calendar when the dates are missing. */
+    missingDates = function () {
+      say(tip, start ? "Kies nog je vertrekdag." : "Kies eerst je aankomstdag.", "fout");
+      box.querySelector(".zm-dates").scrollIntoView({ block: "center" });
+      box.querySelector('[data-date="' + (start ? "vertrek" : "aankomst") + '"]').focus({ preventScroll: true });
+    };
   }
 
   ["aankomst", "vertrek", "personen"].forEach(function (name) {
@@ -398,6 +507,7 @@
 
   function checkDates() {
     var a = value("aankomst"), b = value("vertrek");
+    if ((!a || !b) && missingDates) { missingDates(); return false; }
     if (!a || !b) { say(msgDates, "Kies je aankomst en vertrek.", "fout"); return false; }
     if (b <= a) { say(msgDates, ERRORS.datums, "fout"); return false; }
     if (!nightsFree(a, b)) { say(msgDates, ERRORS.bezet, "fout"); return false; }
