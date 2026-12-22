@@ -1291,6 +1291,31 @@ def test_promotion_only_on_its_nights() -> None:
     assert price["actiekorting"] == 30
 
 
+def test_promotion_only_when_paid_in_full() -> None:
+    """The flexible rate keeps its price; non-refundable gets the promotion, then its own %."""
+    prices = {**NON_REFUNDABLE, "extra_gast_pn": 0, "toeristenbelasting_pp_pn": 0}
+    promo = {**PROMO, "enkel_volledig_betaald": True}
+    config, problems = parse_rental({"prijzen": {**prices, "acties": [promo]}})
+    assert problems == []
+    # Sun 2027-06-06 to Wed 06-09: three midweek nights of 100, booked in the window.
+    price = config.quote(date(2027, 6, 6), date(2027, 6, 9), 2, date(2027, 1, 15))
+    assert "actiekorting" not in price
+    assert price["totaal"] == 300 + 50
+    nr = price["tarieven"]["niet_annuleerbaar"]
+    assert nr["actiekorting"] == 45
+    assert nr["actie"] == "Airbnb Days"
+    assert nr["korting"] == 25.5  # 10 % of 255
+    assert nr["totaal"] == 300 - 45 - 25.5 + 50
+    # Within 6 weeks everything is paid at once: the promotion counts.
+    config, _ = parse_rental(
+        {"prijzen": {**prices, "acties": [{**promo, "boeken_tot": "2027-06-01"}]}}
+    )
+    price = config.quote(date(2027, 6, 6), date(2027, 6, 9), 2, date(2027, 6, 1))
+    assert price["volledig_vooraf"] is True
+    assert price["actiekorting"] == 45
+    assert price["totaal"] == 300 - 45 + 50
+
+
 @pytest.mark.parametrize(
     "promo",
     [

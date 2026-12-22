@@ -406,7 +406,9 @@ integratie bewaart alleen de keuze.
 boekingen gemaakt tussen `boeken_van` en `boeken_tot` (beide inbegrepen) en voor de nachten in
 `verblijf`; `nachten` beperkt tot weekdagen van de nacht (zo–do = midweek). Ze gaat vanzelf aan
 en uit. Schoonmaak, extra gasten en toeristenbelasting krijgen geen actiekorting; de korting
-niet-annuleerbaar komt bovenop wat overblijft. Instellen kan ook op de pagina Prijzen.
+niet-annuleerbaar komt bovenop wat overblijft. Met `enkel_volledig_betaald: true` geldt de
+actie alleen voor wie alles in één keer betaalt (niet-annuleerbaar, of binnen 6 weken voor
+aankomst); het flexibele tarief blijft dan ongewijzigd. Instellen kan ook op de pagina Prijzen.
 
 ```yaml
 acties:
