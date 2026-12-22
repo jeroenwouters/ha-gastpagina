@@ -38,7 +38,7 @@
     ],
     slaap: [
       { n: "Slaapkamer · 1/3", src: "img/slaapkamer-1.jpg", alt: "Dubbel bed met ingebouwde kasten", cap: "De slaapkamer" },
-      { n: "Slaapkamer · 2/3", src: "img/slaapkamer-2.jpg", alt: "De slaapkamer met dubbel bed en ingebouwde kasten", cap: "Een dubbel bed. Voor twee." },
+      { n: "Slaapkamer · 2/3", src: "img/slaapkamer-2.jpg", alt: "De slaapkamer met dubbel bed en ingebouwde kasten", cap: "Een queensize bed, 160 cm breed." },
       { n: "Slaapkamer · 3/3", src: "img/slaapkamer-3.jpg", alt: "Kussens en dekbed van dichtbij", cap: "Het bed, van dichtbij" }
     ],
     ruimte: [
