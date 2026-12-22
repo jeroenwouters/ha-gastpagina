@@ -283,7 +283,19 @@
       var n = k.nights(rule(s).min_nachten), b = n && addDays(s, n);
       return b && departWhy(s, b) === "" ? b : null;
     }
+    /* With both dates known a tap changes the stay: [arrival, departure, kind of stay], or
+       null if it cannot. A departure of null means a new stay starts on `d`. */
+    function change(d) {
+      if (d === start || d === end) return null;
+      var other = fixedEnd(d);
+      if (STAYS[kind].day && other) return [d, other, kind]; // another weekend or midweek
+      if (d > start && departWhy(start, d) === "") return [start, d, "zelf"];
+      if (d < start && canArrive(d) && departWhy(d, end) === "") return [d, end, "zelf"];
+      if (canArrive(d) && (d < start || blocked(start, d))) return other ? [d, other, kind] : [d, null, "zelf"];
+      return null;
+    }
     function selectable(d) {
+      if (step === "") return !!change(d);
       if (kind !== "zelf") return !!fixedEnd(d);
       if (step === "vertrek") return d > start && departWhy(start, d) === "";
       return canArrive(d);
@@ -322,7 +334,7 @@
       tip.textContent = "";
       if (step === "") {
         var n = diff(start, end);
-        say(tip, n + (n === 1 ? " nacht" : " nachten") + " gekozen. De prijs staat onder de kalender.", "ok");
+        say(tip, n + (n === 1 ? " nacht" : " nachten") + ", prijs onderaan. Wijzigen? Tik op een andere dag.", "ok");
       } else if (step === "vertrek") {
         r = rule(start);
         say(tip, "Tik nu op je vertrekdag. Je blijft minstens " + r.min_nachten + (r.min_nachten === 1 ? " nacht" : " nachten") +
@@ -353,8 +365,8 @@
         b.classList.toggle("is-empty", !day && name !== step);
         if (name === step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
       });
-      part("can").textContent = step === "vertrek" ? "Vertrek mogelijk" : "Aankomst mogelijk";
-      part("no").textContent = step === "vertrek" ? "Geen vertrek" : "Geen aankomst";
+      part("can").textContent = step === "vertrek" ? "Vertrek mogelijk" : step ? "Aankomst mogelijk" : "Wijzigen mogelijk";
+      part("no").textContent = step === "vertrek" ? "Geen vertrek" : step ? "Geen aankomst" : "Niet mogelijk";
       part("mine").hidden = !start;
       part("clear").hidden = !start;
     }
@@ -414,9 +426,9 @@
       b.setAttribute("data-day", d);
       if (i < 0 || i > count) { b.disabled = true; b.className += " is-out"; return b; }
       var label = nice(d);
-      if (selectable(d)) { b.className += " is-can"; label += step === "vertrek" ? ", vertrek kan" : ", aankomst kan"; }
+      if (selectable(d)) { b.className += " is-can"; label += step === "vertrek" ? ", vertrek kan" : step ? ", aankomst kan" : ", wijzigen kan"; }
       else if (i < count && !nightFree(d)) { b.className += " is-busy"; label += ", bezet"; }
-      else { b.className += " is-no"; label += step === "vertrek" ? ", geen vertrek" : ", geen aankomst"; }
+      else { b.className += " is-no"; label += step === "vertrek" ? ", geen vertrek" : step ? ", geen aankomst" : ", niet mogelijk"; }
       if (d === start) { b.className += " is-start"; label = nice(d) + ", je aankomst"; }
       else if (d === end) { b.className += " is-end"; label = nice(d) + ", je vertrek"; }
       else if (end && d > start && d < end) b.className += " is-in";
@@ -424,20 +436,32 @@
       b.setAttribute("aria-pressed", start && (d === start || d === end) ? "true" : "false");
       return b;
     }
+    function setKind(k) {
+      kind = k;
+      box.querySelector('[name="duur"][value="' + k + '"]').checked = true;
+    }
     function pick(d) {
       var why;
+      if (step === "") {
+        var to = change(d);
+        if (to) { setKind(to[2]); setDates(to[0], to[1]); return; }
+        if (d === start || d === end) return;
+        draw();
+        say(tip, d > start && !blocked(start, d) ? departWhy(start, d) : arriveWhy(d), "fout");
+        return;
+      }
       if (kind === "zelf" && step === "vertrek" && d > start) {
         why = departWhy(start, d);
         if (why === "") { setDates(start, d); return; }
         // Past a busy night only a new arrival makes sense; otherwise say what is wrong.
         if (!blocked(start, d) || !canArrive(d)) { draw(); say(tip, why, "fout"); return; }
       }
-      if (step === "vertrek" && d === start) { setDates(null, null); return; }
+      if (step === "vertrek" && d === start) { if (!end) setDates(null, null); return; }
       if (idx(d) >= count) return;
       if (kind !== "zelf" ? !fixedEnd(d) : !canArrive(d)) { draw(); say(tip, arriveWhy(d), "fout"); return; }
       if (kind !== "zelf") { setDates(d, fixedEnd(d)); return; }
       // Only the arrival changes: keep the departure when it still fits.
-      var keep = step === "aankomst" && end && d < end && departWhy(d, end) === "";
+      var keep = end && d < end && departWhy(d, end) === "";
       setDates(d, keep ? end : null);
     }
     months.addEventListener("click", function (e) {
@@ -472,8 +496,7 @@
     box.querySelector('[data-date="aankomst"]').addEventListener("click", function () { step = "aankomst"; draw(); });
     box.querySelector('[data-date="vertrek"]').addEventListener("click", function () {
       if (!start) { draw(); say(tip, "Kies eerst je aankomstdag.", "fout"); return; }
-      kind = "zelf"; // another departure than the fixed one
-      box.querySelector('[name="duur"][value="zelf"]').checked = true;
+      setKind("zelf"); // another departure than the fixed one
       step = "vertrek";
       draw();
     });
