@@ -34,6 +34,7 @@ REASON: Final = "reden"  # website request: the owner's reason for declining (op
 COT: Final = "babybedje"  # website request: "ja" when the guest asked for the travel cot
 COUNTRY: Final = "land"  # website request: the visitor's country, as Cloudflare saw it
 WARNINGS: Final = "let_op"  # website request: warning signs, separated by ";"
+PROMOTION: Final = "actie"  # website request: the promotion in the amount, and its discount
 
 KEYS: Final = (
     SOURCE,
@@ -57,6 +58,7 @@ KEYS: Final = (
     COT,
     COUNTRY,
     WARNINGS,
+    PROMOTION,
 )
 # Personal data, removed some weeks after the stay.
 PERSONAL: Final = (PHONE4, EMAIL, PHONE, RESERVATION)

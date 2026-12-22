@@ -1,6 +1,7 @@
 /*
  * Gastpagina: the "Prijzen" page in the sidebar (admins only).
- * Edits the same `prijzen:` block as gastpagina.yaml: basic prices and the seasons.
+ * Edits the same `prijzen:` block as gastpagina.yaml: basic prices, the seasons and
+ * the promotions (acties).
  * Websocket: gastpagina/prijzen, /opslaan, /wissen, /voorbeeld.
  * Nothing is saved until "Opslaan"; the server checks everything again.
  */
@@ -127,6 +128,13 @@ const STYLE = `
           cursor: pointer; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
   .cell .n { color: var(--secondary-text-color); font-size: .9em; }
   .cell .p { font-weight: 600; }
+  .cell.promo { box-shadow: inset 0 -3px 0 #e8590c; }
+  .cell.promo .p::after { content: "%"; color: #e8590c; font-size: .85em; margin-left: 1px; }
+  .promo-card .season { border-left-color: #e8590c; }
+  .prow { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin-top: 6px; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .8em; margin-left: 6px; }
+  .tag.on { background: rgba(67,160,71,.15); color: var(--success-color, #43a047); }
+  .tag.off { background: var(--secondary-background-color); color: var(--secondary-text-color); }
   .cell.past { opacity: .35; }
   .cell.busy { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(127,127,127,.28) 4px 6px); }
   .cell.today { border-color: var(--primary-color); }
@@ -175,6 +183,7 @@ class GastpaginaPrijzen extends HTMLElement {
     this._source = data.bron;
     this._prices = JSON.parse(JSON.stringify(data.prijzen || {}));
     this._prices.seizoenen = this._prices.seizoenen || [];
+    this._prices.acties = this._prices.acties || [];
     this._showBreakdown = data.toon_opsplitsing !== false;
     this._dirty = false;
   }
@@ -189,6 +198,10 @@ class GastpaginaPrijzen extends HTMLElement {
   _payload() {
     const prices = JSON.parse(JSON.stringify(this._prices));
     prices.seizoenen = (prices.seizoenen || []).map((s) => clean(s));
+    prices.acties = (prices.acties || []).map((a) => {
+      a.verblijf = (a.verblijf || []).map((v) => clean(v));
+      return clean(a);
+    });
     return clean(prices);
   }
 
@@ -253,7 +266,7 @@ class GastpaginaPrijzen extends HTMLElement {
     if (!this._prices) return;
     wrap.append(this._sourceCard(), this._basicsCard());
     this._calendarBox = h("div", { class: "card" });
-    wrap.append(this._calendarBox, this._seasonsCard());
+    wrap.append(this._calendarBox, this._seasonsCard(), this._promotionsCard());
     this._previewBox = h("div", { class: "card preview" });
     wrap.append(this._previewBox);
     this._bar = h("div", { class: "sticky" });
@@ -301,12 +314,12 @@ class GastpaginaPrijzen extends HTMLElement {
         for (let k = 0; k < (date.getDay() + 6) % 7; k++) grid.append(h("div", {}));
         months.append(h("div", { class: "month" }, h("h3", {}, fmtMonth.format(date)), grid));
       }
-      const cls = ["cell", day.b ? "busy" : "", day.d < cal.vandaag ? "past" : "", day.d === cal.vandaag ? "today" : "", day.p === null ? "none" : ""];
+      const cls = ["cell", day.a ? "promo" : "", day.b ? "busy" : "", day.d < cal.vandaag ? "past" : "", day.d === cal.vandaag ? "today" : "", day.p === null ? "none" : ""];
       const season = day.s === null ? "standaardprijs" : cal.seizoenen[day.s];
       grid.append(h("div", {
         class: cls.filter(Boolean).join(" "),
         style: `background-color:${color(day.s)}`,
-        title: `${day.d}: ${day.p === null ? "geen prijs" : euro(day.p)} · ${season} · min. ${day.m} nachten${day.b ? " · bezet" : ""}`,
+        title: `${day.d}: ${day.p === null ? "geen prijs" : euro(day.p)} · ${season} · min. ${day.m} nachten${day.a ? ` · actie −${day.a} %` : ""}${day.b ? " · bezet" : ""}`,
         onclick: () => this._goTo(day.s),
         ondblclick: () => this._pickArrival(day.d),
       }, h("div", { class: "n" }, date.getDate()), h("div", { class: "p" }, day.p === null ? "–" : Math.round(day.p))));
@@ -405,6 +418,50 @@ class GastpaginaPrijzen extends HTMLElement {
     return card;
   }
 
+  /* --- promotions: a temporary discount, e.g. during Airbnb Days ------------------ */
+
+  _promotionsCard() {
+    const list = this._prices.acties;
+    const today = new Date().toISOString().slice(0, 10);
+    const self = this;
+    const card = h("div", { class: "card promo-card" },
+      h("h2", {}, "Acties"),
+      h("p", { class: "sub" },
+        "Een tijdelijke korting op de nachtprijs (niet op schoonmaak of extra gasten). Ze geldt voor boekingen ",
+        "tussen 'boeken van' en 'boeken tot' en voor de nachten in de verblijfsperiodes. Ze gaat vanzelf aan en uit. ",
+        "Nachten = de weekdag van de nacht: zo t/m do is midweek. In de kalender krijgen die nachten een oranje streep."),
+      list.map((promo, i) => {
+        promo.verblijf = promo.verblijf || [];
+        const text = (obj, key, label, type, placeholder) => h("label", { class: "f" }, label, h("input", {
+          type, value: obj[key] ?? "", placeholder,
+          onchange: (e) => { obj[key] = e.target.value.trim(); this._changed(); redraw(); },
+        }));
+        const on = (!promo.boeken_van || promo.boeken_van <= today) && (!promo.boeken_tot || today <= promo.boeken_tot);
+        const over = promo.boeken_tot && promo.boeken_tot < today;
+        return h("div", { class: "season" },
+          h("div", { style: "font-weight:600;margin-bottom:6px" }, promo.naam || `Actie ${i + 1}`,
+            h("span", { class: `tag ${on ? "on" : "off"}` }, on ? "loopt nu" : over ? "voorbij" : "nog niet begonnen")),
+          h("div", { class: "srow", style: "grid-template-columns:1.4fr .7fr 1fr 1fr auto" },
+            text(promo, "naam", "Naam (enkel voor jou)", "text", "bv. Airbnb Days"),
+            this._numberField(promo, "korting_pct", "Korting", "%", ""),
+            text(promo, "boeken_van", "Boeken van", "date"),
+            text(promo, "boeken_tot", "Boeken tot en met", "date"),
+            h("div", { class: "icons" },
+              h("button", { class: "icon danger", title: "Actie verwijderen", onclick: () => { list.splice(i, 1); this._changed(); redraw(); } }, "✕"))),
+          promo.verblijf.map((period, j) => h("div", {},
+            h("div", { class: "prow" },
+              text(period, "van", "Eerste nacht", "date"),
+              text(period, "tot", "Laatste nacht", "date"),
+              h("div", { class: "icons" },
+                h("button", { class: "icon danger", title: "Periode verwijderen", onclick: () => { promo.verblijf.splice(j, 1); this._changed(); redraw(); } }, "✕"))),
+            this._days(period, "nachten"))),
+          h("button", { onclick: () => { promo.verblijf.push({ van: "", tot: "" }); this._changed(); redraw(); } }, "+ Verblijfsperiode"));
+      }),
+      h("button", { onclick: () => { list.push({ korting_pct: 15, verblijf: [{ van: "", tot: "" }] }); this._changed(); redraw(); } }, "+ Actie toevoegen"));
+    function redraw() { card.replaceWith(self._promotionsCard()); }
+    return card;
+  }
+
   _days(obj, key) {
     const chosen = new Set(obj[key] || []);
     return h("div", { class: "days" }, DAYS.map((d) => h("span", {
@@ -466,6 +523,7 @@ class GastpaginaPrijzen extends HTMLElement {
     if (!r) return;
     const rows = [
       [`Verblijf, ${r.nachten} ${r.nachten === 1 ? "nacht" : "nachten"}`, r.logies],
+      [r.actie ? `Actie: ${r.actie}` : "Actiekorting", -r.actiekorting],
       ["Extra gasten", r.extra_gasten], ["Weekkorting", -r.weekkorting],
       ["Schoonmaak", r.schoonmaak], ["Toeristenbelasting", r.toeristenbelasting],
     ].filter((row, idx) => idx === 0 || row[1]);

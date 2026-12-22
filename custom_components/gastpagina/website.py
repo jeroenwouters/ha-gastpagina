@@ -134,6 +134,45 @@ class NonRefundable:
         return self.pct, False
 
 
+@dataclass(frozen=True, slots=True)
+class PromoPeriod:
+    """Nights a promotion covers: `first` to `last` (both nights), on these weekdays."""
+
+    first: date
+    last: date
+    nights: frozenset[int] | None = None  # weekday of the night; None = every night
+
+    def covers(self, night: date) -> bool:
+        return self.first <= night <= self.last and (
+            self.nights is None or night.weekday() in self.nights
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Promotion:
+    """A temporary discount (e.g. during Airbnb Days) on the night price.
+
+    It counts for bookings made from `book_from` to `book_until` (both included) and
+    for the nights its periods cover. It switches itself on and off: nothing to do
+    on the day. The cleaning, extra guests and tourist tax are never discounted.
+    """
+
+    pct: float
+    periods: tuple[PromoPeriod, ...]
+    name: str | None = None
+    book_from: date | None = None
+    book_until: date | None = None
+
+    def active(self, today: date) -> bool:
+        """Whether a booking made today gets the promotion."""
+        return (self.book_from is None or self.book_from <= today) and (
+            self.book_until is None or today <= self.book_until
+        )
+
+    def covers(self, night: date) -> bool:
+        return any(p.covers(night) for p in self.periods)
+
+
 TARIFF_FLEXIBLE: Final = "flexibel"
 TARIFF_NON_REFUNDABLE: Final = "niet_annuleerbaar"
 DEPOSIT_PCT: Final = 30  # flexible rate: deposit at booking
@@ -164,6 +203,7 @@ class RentalConfig:
     extra_guest: float = 0.0
     week_discount_pct: float = 0.0
     non_refundable: NonRefundable | None = None
+    promotions: tuple[Promotion, ...] = ()
     # The site shows the breakdown (nights, cleaning, ...) or only the all-in total.
     show_breakdown: bool = True
     # Shown on the site for guests who prefer to e-mail; None = what the HTML says.
@@ -249,6 +289,10 @@ class RentalConfig:
             return float(round(self.standard * (1 + self.weekend_pct / 100)))
         return self.standard
 
+    def promotion(self, night: date, today: date) -> Promotion | None:
+        """The promotion a night booked today gets: the first active one that covers it."""
+        return next((p for p in self.promotions if p.active(today) and p.covers(night)), None)
+
     def quote(self, arrival: date, departure: date, guests: int, today: date) -> dict[str, Any]:
         """Indicative price; raises RequestError("geen_prijs") when a night has none.
 
@@ -256,19 +300,30 @@ class RentalConfig:
         rate only (`volledig_vooraf`). Otherwise, with a non-refundable rate configured,
         `tarieven` holds both; its discount covers the nights and the extra guests.
         The cleaning is always charged in full (it can be outsourced), and the
-        tourist tax is never discounted.
+        tourist tax is never discounted. A promotion (`actiekorting`) takes its
+        percentage off the night price of the nights it covers; the other
+        discounts come on top of what is left.
         """
         nights = [arrival + timedelta(days=i) for i in range((departure - arrival).days)]
         per_night = [self.night_price(day) for day in nights]
         if any(p is None for p in per_night):
             raise RequestError("geen_prijs", 404)
         lodging = round(sum(p for p in per_night if p is not None), 2)
+        promo_off = 0.0
+        promo_names: list[str] = []
+        for night, price in zip(nights, per_night, strict=True):
+            if price is None or (promo := self.promotion(night, today)) is None:
+                continue
+            promo_off += price * promo.pct / 100
+            if promo.name and promo.name not in promo_names:
+                promo_names.append(promo.name)
+        promo_off = round(promo_off, 2)
         extra = round(self.extra_guest * max(0, guests - self.included_guests) * len(nights), 2)
         discount = 0.0
         if len(nights) >= _WEEK and self.week_discount_pct:
-            discount = round((lodging + extra) * self.week_discount_pct / 100, 2)
+            discount = round((lodging - promo_off + extra) * self.week_discount_pct / 100, 2)
         tax = round(self.tourist_tax * guests * len(nights), 2)
-        total = round(lodging + extra - discount + self.cleaning + tax, 2)
+        total = round(lodging - promo_off + extra - discount + self.cleaning + tax, 2)
         result: dict[str, Any] = {
             "nachten": len(nights),
             "logies": lodging,
@@ -279,13 +334,16 @@ class RentalConfig:
             "totaal": total,
             "indicatief": True,
         }
+        if promo_off:
+            result["actiekorting"] = promo_off
+            result["actie"] = ", ".join(promo_names) or None
         if (arrival - today).days < BALANCE_DAYS:
             # Within 6 weeks the whole amount is due at once and cancelling costs it all:
             # flexible and non-refundable are the same thing, so there is no choice.
             result["volledig_vooraf"] = True
         elif (rate := self.non_refundable) is not None:
             pct, early = rate.discount_pct(today)
-            off = round((lodging + extra - discount) * pct / 100, 2)
+            off = round((lodging - promo_off + extra - discount) * pct / 100, 2)
             result["tarieven"] = {
                 TARIFF_FLEXIBLE: {"totaal": total, "voorschot_pct": DEPOSIT_PCT},
                 TARIFF_NON_REFUNDABLE: {
@@ -387,6 +445,47 @@ _NON_REFUNDABLE = vol.Schema(
         },
     }
 )
+
+
+def _check_promo_period(period: dict[str, Any]) -> dict[str, Any]:
+    if period["van"] > period["tot"]:
+        raise vol.Invalid("actie: tot ligt vóór van")
+    return period
+
+
+def _check_promotion(promo: dict[str, Any]) -> dict[str, Any]:
+    start, end = promo.get("boeken_van"), promo.get("boeken_tot")
+    if start is not None and end is not None and start > end:
+        raise vol.Invalid("actie: boeken tot ligt vóór boeken van")
+    return promo
+
+
+_PROMOTION = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("naam"): vol.All(str, vol.Length(max=60)),
+            vol.Required("korting_pct"): vol.All(vol.Coerce(float), vol.Range(min=1, max=90)),
+            # Bookings made in this window get it (both days included); none = always.
+            vol.Optional("boeken_van"): _full_date,
+            vol.Optional("boeken_tot"): _full_date,
+            # The nights it covers; `nachten` = weekday of the night (zo-do = midweek).
+            vol.Required("verblijf"): vol.All(
+                [
+                    vol.All(
+                        {
+                            vol.Required("van"): _full_date,
+                            vol.Required("tot"): _full_date,
+                            vol.Optional("nachten"): _DAYS,
+                        },
+                        _check_promo_period,
+                    )
+                ],
+                vol.Length(min=1),
+            ),
+        }
+    ),
+    _check_promotion,
+)
 _PRICES = vol.Schema(
     {
         vol.Optional("standaard"): _MONEY,
@@ -404,6 +503,7 @@ _PRICES = vol.Schema(
             vol.Coerce(float), vol.Range(min=0, max=90)
         ),
         vol.Optional("niet_annuleerbaar"): _NON_REFUNDABLE,
+        vol.Optional("acties", default=list): [_PROMOTION],
     }
 )
 
@@ -512,6 +612,19 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
             extra_guest=prices["extra_gast_pn"],
             week_discount_pct=prices["weekkorting_pct"],
             non_refundable=non_refundable,
+            promotions=tuple(
+                Promotion(
+                    pct=a["korting_pct"],
+                    periods=tuple(
+                        PromoPeriod(v["van"], v["tot"], _weekdays(v.get("nachten")))
+                        for v in a["verblijf"]
+                    ),
+                    name=a.get("naam"),
+                    book_from=a.get("boeken_van"),
+                    book_until=a.get("boeken_tot"),
+                )
+                for a in prices["acties"]
+            ),
             show_breakdown=data["toon_opsplitsing"],
             contact_email=data.get("contact_email"),
             contact_whatsapp=data.get("contact_whatsapp"),
@@ -854,6 +967,7 @@ class Website:
                     md.COT: "ja" if body["babybedje"] else None,
                     md.COUNTRY: country,
                     md.WARNINGS: "; ".join(notes) or None,
+                    md.PROMOTION: _promotion_note(price),
                 },
             )
             try:
@@ -1118,6 +1232,13 @@ def _season_rules(season: Season) -> dict[str, Any]:
         if short
         else None,
     }
+
+
+def _promotion_note(price: dict[str, Any] | None) -> str | None:
+    """`Airbnb Days (-€ 45.90)` when the quote holds a promotion discount."""
+    if not price or not price.get("actiekorting"):
+        return None
+    return f"{price.get('actie') or 'actiekorting'} (-€ {_amount(price['actiekorting'])})"
 
 
 def _amount(value: float | None) -> str | None:
