@@ -429,6 +429,9 @@
       if (key === "niet_annuleerbaar" && r.korting_pct) {
         text.textContent = r.korting_pct + (r.vroegboek ? " % vroegboekkorting. " : " % korting. ") + text.textContent;
       }
+      if (key === "niet_annuleerbaar" && r.actiekorting) {
+        text.textContent = "Inclusief " + euro(r.actiekorting) + " actiekorting. " + text.textContent;
+      }
       label.appendChild(input); label.appendChild(head); label.appendChild(text);
       box.appendChild(label);
     });

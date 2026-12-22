@@ -162,6 +162,8 @@ class Promotion:
     name: str | None = None
     book_from: date | None = None
     book_until: date | None = None
+    # Only for guests who pay everything at once (non-refundable, or within 6 weeks).
+    full_payment_only: bool = False
 
     def active(self, today: date) -> bool:
         """Whether a booking made today gets the promotion."""
@@ -309,15 +311,21 @@ class RentalConfig:
         if any(p is None for p in per_night):
             raise RequestError("geen_prijs", 404)
         lodging = round(sum(p for p in per_night if p is not None), 2)
-        promo_off = 0.0
+        # promo_off: for every rate; promo_full: only when everything is paid at once.
+        promo_off = promo_full = 0.0
         promo_names: list[str] = []
+        full_names: list[str] = []
         for night, price in zip(nights, per_night, strict=True):
             if price is None or (promo := self.promotion(night, today)) is None:
                 continue
-            promo_off += price * promo.pct / 100
-            if promo.name and promo.name not in promo_names:
-                promo_names.append(promo.name)
-        promo_off = round(promo_off, 2)
+            names = full_names if promo.full_payment_only else promo_names
+            if promo.full_payment_only:
+                promo_full += price * promo.pct / 100
+            else:
+                promo_off += price * promo.pct / 100
+            if promo.name and promo.name not in names:
+                names.append(promo.name)
+        promo_off, promo_full = round(promo_off, 2), round(promo_full, 2)
         extra = round(self.extra_guest * max(0, guests - self.included_guests) * len(nights), 2)
         discount = 0.0
         if len(nights) >= _WEEK and self.week_discount_pct:
@@ -334,22 +342,34 @@ class RentalConfig:
             "totaal": total,
             "indicatief": True,
         }
+        full_now = (arrival - today).days < BALANCE_DAYS
+        if full_now and promo_full:
+            # Paid in full anyway: the full-payment promotion counts too.
+            promo_off = round(promo_off + promo_full, 2)
+            promo_names += [n for n in full_names if n not in promo_names]
+            result["totaal"] = round(total - promo_full, 2)
         if promo_off:
             result["actiekorting"] = promo_off
             result["actie"] = ", ".join(promo_names) or None
-        if (arrival - today).days < BALANCE_DAYS:
+        if full_now:
             # Within 6 weeks the whole amount is due at once and cancelling costs it all:
             # flexible and non-refundable are the same thing, so there is no choice.
             result["volledig_vooraf"] = True
         elif (rate := self.non_refundable) is not None:
             pct, early = rate.discount_pct(today)
-            off = round((lodging - promo_off + extra - discount) * pct / 100, 2)
+            off = round((lodging - promo_off - promo_full + extra - discount) * pct / 100, 2)
+            non_refundable: dict[str, Any] = {
+                "totaal": round(total - promo_full - off, 2),
+                "korting_pct": pct,
+                "korting": off,
+            }
+            if promo_full:
+                non_refundable["actiekorting"] = promo_full
+                non_refundable["actie"] = ", ".join(full_names) or None
             result["tarieven"] = {
                 TARIFF_FLEXIBLE: {"totaal": total, "voorschot_pct": DEPOSIT_PCT},
                 TARIFF_NON_REFUNDABLE: {
-                    "totaal": round(total - off, 2),
-                    "korting_pct": pct,
-                    "korting": off,
+                    **non_refundable,
                     "vroegboek": early,
                     "vroegboek_tot": rate.early_until.isoformat()
                     if early and rate.early_until
@@ -468,6 +488,8 @@ _PROMOTION = vol.All(
             # Bookings made in this window get it (both days included); none = always.
             vol.Optional("boeken_van"): _full_date,
             vol.Optional("boeken_tot"): _full_date,
+            # Only for whoever pays everything at once (niet-annuleerbaar or within 6 weeks).
+            vol.Optional("enkel_volledig_betaald", default=False): bool,
             # The nights it covers; `nachten` = weekday of the night (zo-do = midweek).
             vol.Required("verblijf"): vol.All(
                 [
@@ -622,6 +644,7 @@ def parse_rental(raw: Any) -> tuple[RentalConfig, list[Problem]]:
                     name=a.get("naam"),
                     book_from=a.get("boeken_van"),
                     book_until=a.get("boeken_tot"),
+                    full_payment_only=a["enkel_volledig_betaald"],
                 )
                 for a in prices["acties"]
             ),
@@ -967,7 +990,7 @@ class Website:
                     md.COT: "ja" if body["babybedje"] else None,
                     md.COUNTRY: country,
                     md.WARNINGS: "; ".join(notes) or None,
-                    md.PROMOTION: _promotion_note(price),
+                    md.PROMOTION: _promotion_note(price, tariff),
                 },
             )
             try:
@@ -1234,11 +1257,19 @@ def _season_rules(season: Season) -> dict[str, Any]:
     }
 
 
-def _promotion_note(price: dict[str, Any] | None) -> str | None:
-    """`Airbnb Days (-€ 45.90)` when the quote holds a promotion discount."""
-    if not price or not price.get("actiekorting"):
+def _promotion_note(price: dict[str, Any] | None, tariff: str) -> str | None:
+    """`Airbnb Days (-€ 45.90)` when the chosen rate holds a promotion discount."""
+    if not price:
         return None
-    return f"{price.get('actie') or 'actiekorting'} (-€ {_amount(price['actiekorting'])})"
+    off = price.get("actiekorting") or 0.0
+    names = [price["actie"]] if price.get("actie") else []
+    rate = (price.get("tarieven") or {}).get(tariff) or {}
+    if tariff == TARIFF_NON_REFUNDABLE and rate.get("actiekorting"):
+        off += rate["actiekorting"]
+        names += [rate["actie"]] if rate.get("actie") else []
+    if not off:
+        return None
+    return f"{', '.join(names) or 'actiekorting'} (-€ {_amount(round(off, 2))})"
 
 
 def _amount(value: float | None) -> str | None:

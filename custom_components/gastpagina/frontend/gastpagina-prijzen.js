@@ -441,11 +441,15 @@ class GastpaginaPrijzen extends HTMLElement {
         return h("div", { class: "season" },
           h("div", { style: "font-weight:600;margin-bottom:6px" }, promo.naam || `Actie ${i + 1}`,
             h("span", { class: `tag ${on ? "on" : "off"}` }, on ? "loopt nu" : over ? "voorbij" : "nog niet begonnen")),
-          h("div", { class: "srow", style: "grid-template-columns:1.4fr .7fr 1fr 1fr auto" },
+          h("div", { class: "srow", style: "grid-template-columns:1.4fr .7fr 1fr 1fr 1fr auto" },
             text(promo, "naam", "Naam (enkel voor jou)", "text", "bv. Airbnb Days"),
             this._numberField(promo, "korting_pct", "Korting", "%", ""),
             text(promo, "boeken_van", "Boeken van", "date"),
             text(promo, "boeken_tot", "Boeken tot en met", "date"),
+            h("label", { class: "f" }, "Enkel bij volledige betaling",
+              h("span", { class: "unit" }, h("input", { type: "checkbox", checked: promo.enkel_volledig_betaald,
+                onchange: (e) => { promo.enkel_volledig_betaald = e.target.checked; this._changed(); } }), "niet-annuleerbaar"),
+              h("small", {}, "Uit = ook op het flexibele tarief")),
             h("div", { class: "icons" },
               h("button", { class: "icon danger", title: "Actie verwijderen", onclick: () => { list.splice(i, 1); this._changed(); redraw(); } }, "✕"))),
           promo.verblijf.map((period, j) => h("div", {},
@@ -531,6 +535,7 @@ class GastpaginaPrijzen extends HTMLElement {
     for (const [label, value] of rows) dl.append(h("dt", {}, label), h("dd", {}, euro(value)));
     dl.append(h("dt", { class: "total" }, r.tarieven ? "Totaal flexibel" : "Totaal"), h("dd", { class: "total" }, euro(r.totaal)));
     const nr = r.tarieven && r.tarieven.niet_annuleerbaar;
+    if (nr && nr.actiekorting) dl.append(h("dt", {}, `Actie bij volledige betaling${nr.actie ? `: ${nr.actie}` : ""}`), h("dd", {}, euro(-nr.actiekorting)));
     if (nr) dl.append(h("dt", { class: "total" }, `Totaal niet-annuleerbaar (−${nr.korting_pct} %${nr.vroegboek ? ", vroegboek" : ""})`), h("dd", { class: "total" }, euro(nr.totaal)));
     box.append(dl, h("p", { class: "sub" },
       `Seizoen: ${r.seizoen || "geen (standaardprijs)"} · minimum ${r.min_nachten} nachten`,
